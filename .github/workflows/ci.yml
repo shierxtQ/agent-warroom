@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Python backend & E2E JIRA/Worktree tests
+        run: |
+          python3 -B tests/test_backend.py -v
+          python3 -B tests/test_e2e_workflow.py -v
+
+      - name: Run Web UI DOM, Markdown & XSS tests
+        run: |
+          npm install --no-save jsdom@25
+          NODE_PATH="$(pwd)/node_modules" node --test tests/web.cjs
