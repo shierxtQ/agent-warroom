@@ -77,7 +77,7 @@ stateDiagram-v2
 执行 `./install.sh` 会自动将 Skill 软链挂载到 **Antigravity**（`~/.gemini/config/skills`）、**Claude Code**（`~/.claude/skills`）和 **Codex**（`~/.codex/skills`），并在 `~/.local/bin/warroom` 生成快捷命令：
 
 ```bash
-git clone git@github.com:shierxtQ/agent-warroom.git
+git clone https://github.com/shierxtQ/agent-warroom.git
 cd agent-warroom
 ./install.sh
 ```

@@ -93,7 +93,7 @@ stateDiagram-v2
 Links `agent-warroom` simultaneously into **Antigravity** (`~/.gemini/config/skills`), **Claude Code** (`~/.claude/skills`), and **Codex** (`~/.codex/skills`), plus adds the `warroom` shortcut to `~/.local/bin`:
 
 ```bash
-git clone git@github.com:shierxtQ/agent-warroom.git
+git clone https://github.com/shierxtQ/agent-warroom.git
 cd agent-warroom
 ./install.sh
 ```
