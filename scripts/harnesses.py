@@ -192,7 +192,7 @@ def run_claude_turn(
             "pid": proc.pid,
             "model": model or "claude",
             "started_at": _now_iso(),
-            "activity": "正在初始化 Claude 会话…",
+            "activity": "Initializing Claude session…",
             "preview": "",
             "reset_steps": True,
         },
@@ -245,7 +245,7 @@ def run_claude_turn(
                 update_live_seat(
                     room_dir,
                     actor,
-                    {"model": detected_model, "activity": f"已连接 {detected_model}，正在分析上下文…"},
+                    {"model": detected_model, "activity": f"Connected ({detected_model}), analyzing context…"},
                 )
             elif etype == "assistant":
                 msg = evt.get("message") or {}
@@ -261,7 +261,7 @@ def run_claude_turn(
                             update_live_seat(
                                 room_dir,
                                 actor,
-                                {"activity": "正在推理思考…", "preview": thought[:180]},
+                                {"activity": "Reasoning…", "preview": thought[:180]},
                             )
                     elif btype == "tool_use":
                         tname = block.get("name", "Tool")
@@ -275,7 +275,7 @@ def run_claude_turn(
                         )
                         if isinstance(target, str) and len(target) > 72:
                             target = target[:72] + "…"
-                        summary = f"调用 {tname}" + (f": {target}" if target else "")
+                        summary = f"Tool {tname}" + (f": {target}" if target else "")
                         update_live_seat(
                             room_dir,
                             actor,
@@ -289,7 +289,7 @@ def run_claude_turn(
                             update_live_seat(
                                 room_dir,
                                 actor,
-                                {"activity": "正在撰写回复与工单指令…", "preview": txt[:200]},
+                                {"activity": "Drafting response & ticket ops…", "preview": txt[:200]},
                             )
             elif etype == "result":
                 if evt.get("result") is not None:
@@ -299,7 +299,7 @@ def run_claude_turn(
         proc.wait(timeout=10)
     except Exception as exc:
         proc.kill()
-        update_live_seat(room_dir, actor, {"state": "error", "pid": None, "activity": f"异常中断: {exc}"})
+        update_live_seat(room_dir, actor, {"state": "error", "pid": None, "activity": f"Interrupted: {exc}"})
         return HarnessResult(ok=False, reply_text="", session_id=parsed_sid, error=str(exc), returncode=1)
     finally:
         timer.cancel()
@@ -314,7 +314,7 @@ def run_claude_turn(
         update_live_seat(
             room_dir,
             actor,
-            {"state": "error", "pid": None, "activity": f"超时 ({timeout_sec}s)", "last_duration_ms": elapsed_ms},
+            {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)", "last_duration_ms": elapsed_ms},
         )
         return HarnessResult(
             ok=False,
@@ -333,7 +333,7 @@ def run_claude_turn(
             "state": "idle" if ok else "error",
             "pid": None,
             "model": detected_model,
-            "activity": f"本轮完成 ({elapsed_ms / 1000:.1f}s)" if ok else f"执行失败 (code {proc.returncode})",
+            "activity": f"Completed ({elapsed_ms / 1000:.1f}s)" if ok else f"Failed (code {proc.returncode})",
             "last_duration_ms": elapsed_ms,
         },
     )
@@ -439,7 +439,7 @@ def run_codex_turn(
                 "pid": proc.pid,
                 "model": disp_model,
                 "started_at": _now_iso(),
-                "activity": f"正在唤醒 Codex ({disp_model})…",
+                "activity": f"Starting Codex ({disp_model})…",
                 "preview": "",
                 "reset_steps": True,
             },
@@ -486,7 +486,7 @@ def run_codex_turn(
                 etype = evt.get("type", "")
                 item = evt.get("item")
                 if etype == "turn.started":
-                    update_live_seat(room_dir, actor, {"activity": "正在深度推理与审阅上下文…"})
+                    update_live_seat(room_dir, actor, {"activity": "Reasoning & inspecting workspace…"})
                 elif isinstance(item, dict):
                     itype = item.get("type", "")
                     if itype == "reasoning":
@@ -495,13 +495,13 @@ def run_codex_turn(
                             update_live_seat(
                                 room_dir,
                                 actor,
-                                {"activity": "正在思考推理…", "preview": rtxt[:180]},
+                                {"activity": "Reasoning…", "preview": rtxt[:180]},
                             )
                     elif itype == "command_execution":
                         cmd_str = str(item.get("command") or "").strip()
                         if len(cmd_str) > 76:
                             cmd_str = cmd_str[:76] + "…"
-                        phase = "执行命令" if "started" in etype else "完成命令"
+                        phase = "Running" if "started" in etype else "Finished"
                         summary = f"{phase}: {cmd_str}" if cmd_str else phase
                         update_live_seat(
                             room_dir,
@@ -510,7 +510,7 @@ def run_codex_turn(
                             append_step={"kind": "cmd", "summary": summary},
                         )
                     elif itype in ("file_change", "patch_apply"):
-                        summary = f"修改文件: {item.get('path') or item.get('files') or ''}"
+                        summary = f"Edited: {item.get('path') or item.get('files') or ''}"
                         update_live_seat(
                             room_dir,
                             actor,
@@ -524,7 +524,7 @@ def run_codex_turn(
                             update_live_seat(
                                 room_dir,
                                 actor,
-                                {"activity": "正在汇总输出与工单操作…", "preview": txt.strip()[:200]},
+                                {"activity": "Finalizing response & ticket ops…", "preview": txt.strip()[:200]},
                             )
             proc.wait(timeout=10)
         finally:
@@ -538,7 +538,7 @@ def run_codex_turn(
             update_live_seat(
                 room_dir,
                 actor,
-                {"state": "error", "pid": None, "activity": f"超时 ({timeout_sec}s)", "last_duration_ms": elapsed_ms},
+                {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)", "last_duration_ms": elapsed_ms},
             )
             return HarnessResult(
                 ok=False,
@@ -563,7 +563,7 @@ def run_codex_turn(
             {
                 "state": "idle" if ok else "error",
                 "pid": None,
-                "activity": f"本轮完成 ({elapsed_ms / 1000:.1f}s)" if ok else f"执行失败 (code {proc.returncode})",
+                "activity": f"Completed ({elapsed_ms / 1000:.1f}s)" if ok else f"Failed (code {proc.returncode})",
                 "last_duration_ms": elapsed_ms,
             },
         )
@@ -637,7 +637,7 @@ def run_agy_turn(
             "role": role,
             "model": model or "agy",
             "started_at": _now_iso(),
-            "activity": "正在运行 Antigravity CLI 轮次…",
+            "activity": "Running Antigravity CLI turn…",
             "preview": "",
             "reset_steps": True,
         },
@@ -653,7 +653,7 @@ def run_agy_turn(
             timeout=timeout_sec,
         )
     except subprocess.TimeoutExpired:
-        update_live_seat(room_dir, actor, {"state": "error", "pid": None, "activity": f"超时 ({timeout_sec}s)"})
+        update_live_seat(room_dir, actor, {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)"})
         return HarnessResult(
             ok=False,
             reply_text="",
@@ -694,7 +694,7 @@ def run_agy_turn(
         {
             "state": "idle" if ok else "error",
             "pid": None,
-            "activity": f"本轮完成 ({elapsed_ms / 1000:.1f}s)" if ok else f"执行失败 (code {proc.returncode})",
+            "activity": f"Completed ({elapsed_ms / 1000:.1f}s)" if ok else f"Failed (code {proc.returncode})",
             "last_duration_ms": elapsed_ms,
         },
     )
@@ -730,7 +730,7 @@ def run_mock_turn(
     """Deterministic mock harness driven by `<room_dir>/mock_scripts.json` for automated tests."""
     sid = session_id or f"mock-{uuid.uuid4().hex[:8]}"
     actor = (env_extra or {}).get("WARROOM_ACTOR", "mock")
-    update_live_seat(room_dir, actor, {"state": "running", "harness": "mock", "activity": "运行测试模拟轮次…"})
+    update_live_seat(room_dir, actor, {"state": "running", "harness": "mock", "activity": "Running mock turn…"})
     script_file = os.path.join(room_dir, "mock_scripts.json")
     reply = "[[NO_REPLY]]"
     if os.path.exists(script_file):
@@ -746,7 +746,7 @@ def run_mock_turn(
                 reply = step.get("reply", "[[NO_REPLY]]")
             else:
                 reply = str(step)
-    update_live_seat(room_dir, actor, {"state": "idle", "pid": None, "activity": "模拟轮次已完成"})
+    update_live_seat(room_dir, actor, {"state": "idle", "pid": None, "activity": "Mock turn completed"})
     return HarnessResult(ok=True, reply_text=reply, session_id=sid)
 
 

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Agent War Room — 多智能体协作战情室</title>
+<title>Agent War Room — Multi-Agent Collaborative Workbench</title>
 <style>
   :root {
     --bg: #f4f6f9;
@@ -72,7 +72,7 @@
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; height: 100%;
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", system-ui, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     background: var(--bg); color: var(--text);
     font-size: 14px; line-height: 1.6;
     -webkit-font-smoothing: antialiased;
@@ -371,11 +371,11 @@
   .chat-stream {
     flex: 1; overflow-y: auto; padding: 16px 20px;
     display: flex; flex-direction: column; gap: 14px;
+    overflow-anchor: none;
   }
 
   #chat-history, #chat-live { display: contents; }
   #chat-history > *, #chat-live > * { flex: none; min-width: 0; }
-  .chat-stream { overflow-anchor: none; }
   .live-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .live-activity { margin-left: auto; font-size: 12px; color: var(--emerald); }
   .live-preview { margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
@@ -451,13 +451,12 @@
   .md-prose pre.code-block {
     background: var(--pre-bg); color: var(--pre-text);
     padding: 11px 14px; border-radius: 8px; overflow-x: auto;
-    font-size: 12.5px; line-height: 1.5; margin: 8px 0;
+    font-size: 12.5px; line-height: 1.5; margin: 0; max-height: 320px; overflow: auto;
   }
   .md-prose .code-panel { margin: 8px 0; min-width: 0; }
   .md-prose .code-actions { display: flex; gap: 6px; align-items: center; padding: 4px 0; color: var(--text-muted); font-size: 12px; }
   .code-actions span { margin-right: auto; }
   .code-actions .btn { font-size: 12px; padding: 3px 8px; }
-  .md-prose pre.code-block { margin: 0; max-height: 320px; overflow: auto; }
   .md-prose .expanded pre.code-block { max-height: none; }
   .md-prose .table-scroll { overflow-x: auto; margin: 8px 0; }
   .md-prose table { border-collapse: collapse; min-width: 100%; }
@@ -558,8 +557,8 @@
   <!-- Left Room Switcher -->
   <aside class="sidebar">
     <div class="sidebar-head">
-      <div class="brand">⚔️ War Room 战情室</div>
-      <span id="conn-dot" class="badge worker" title="SSE 实时连接正常">● 实时</span>
+      <div class="brand" id="brand-title">⚔️ War Room</div>
+      <span id="conn-dot" class="badge worker" title="SSE Live Connected">● Live</span>
     </div>
     <div class="room-list" id="room-list"></div>
   </aside>
@@ -570,8 +569,8 @@
       <div class="topbar-row1">
         <div class="room-heading">
           <h1>
-            <button class="btn" id="toggle-sidebar-btn" title="折叠/展开房间列表" style="padding:4px 8px">☰</button>
-            <span id="room-title">正在加载战情室…</span>
+            <button class="btn" id="toggle-sidebar-btn" title="Toggle rooms sidebar" style="padding:4px 8px">☰</button>
+            <span id="room-title">Loading War Room…</span>
             <span id="room-mode-badges"></span>
           </h1>
           <p class="room-goal" id="room-goal"></p>
@@ -579,13 +578,14 @@
 
         <div class="toolbar-actions">
           <div class="segmented" id="layout-tabs">
-            <button type="button" data-mode="split" class="active">双栏同屏</button>
-            <button type="button" data-mode="kanban">专注看板</button>
-            <button type="button" data-mode="chat">专注阅读</button>
+            <button type="button" data-mode="split" class="active">Split View</button>
+            <button type="button" data-mode="kanban">Kanban</button>
+            <button type="button" data-mode="chat">Reading</button>
           </div>
-          <button type="button" class="btn primary" id="run-loop-btn">▶ 推进讨论</button>
-          <button type="button" class="btn danger" id="stop-loop-btn">⏸ 暂停接力</button>
-          <button type="button" class="btn" id="theme-btn" title="切换浅色/深色阅读主题">🌗 主题</button>
+          <button type="button" class="btn primary" id="run-loop-btn">▶ Run Loop</button>
+          <button type="button" class="btn danger" id="stop-loop-btn">⏸ Pause</button>
+          <button type="button" class="btn" id="lang-btn" title="Switch UI Language (EN / 中文)">🌐 中文</button>
+          <button type="button" class="btn" id="theme-btn" title="Toggle light / dark theme">🌗 Theme</button>
         </div>
       </div>
 
@@ -600,13 +600,13 @@
       <div class="kanban-pane">
         <div class="pane-toolbar">
           <div class="filter-chips" id="kanban-filters">
-            <button class="chip active" data-filter="all">全部工单</button>
-            <button class="chip" data-filter="open_only">未闭环</button>
-            <button class="chip" data-filter="high">P0–P1 高优</button>
+            <button class="chip active" data-filter="all">All Tickets</button>
+            <button class="chip" data-filter="open_only">Active</button>
+            <button class="chip" data-filter="high">P0–P1 High</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
             <span id="locks-summary" style="font-size:12px;color:var(--text-muted)"></span>
-            <button type="button" class="btn" id="new-issue-btn" style="padding:4px 10px;font-size:12px">+ 人工提单</button>
+            <button type="button" class="btn" id="new-issue-btn" style="padding:4px 10px;font-size:12px">+ New Issue</button>
           </div>
         </div>
         <div class="kanban-cols" id="kanban-cols"></div>
@@ -616,31 +616,31 @@
       <div class="chat-pane">
         <div class="pane-toolbar">
           <div class="filter-chips" id="chat-filters">
-            <button class="chip active" data-cfilter="all">完整时间线</button>
-            <button class="chip" data-cfilter="prose">仅看讨论正文</button>
-            <button class="chip" data-cfilter="milestones">仅看工单节点</button>
+            <button class="chip active" data-cfilter="all">Full Timeline</button>
+            <button class="chip" data-cfilter="prose">Discussion Only</button>
+            <button class="chip" data-cfilter="milestones">Ticket Events</button>
           </div>
           <label style="font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:4px;cursor:pointer">
-            <input type="checkbox" id="autoscroll-cb" checked /> 自动滚底
+            <input type="checkbox" id="autoscroll-cb" checked /> <span id="autoscroll-label">Auto-scroll</span>
           </label>
         </div>
 
         <div class="chat-stream" id="chat-stream">
           <div id="chat-history"></div>
           <div id="chat-live"></div>
-          <div id="chat-empty" style="padding:40px;text-align:center;color:var(--text-muted)">暂无讨论记录，可在下方输入框点名唤醒成员开始协作。</div>
+          <div id="chat-empty" style="padding:40px;text-align:center;color:var(--text-muted)">No messages yet. Mention a seat below to start collaborating.</div>
         </div>
 
         <form class="composer" id="composer-form">
           <button type="button" class="btn primary" id="jump-latest" hidden aria-live="polite"></button>
           <div class="mention-bar" id="mention-bar"></div>
           <div class="composer-row">
-            <textarea id="composer-input" placeholder="以人类最高决策者身份发言（点上方 @席位 快捷点名，Cmd/Ctrl + Enter 发送）…"></textarea>
+            <textarea id="composer-input" placeholder="Steer as human decision-maker (click @seat above to mention, Cmd/Ctrl + Enter to send)…"></textarea>
             <div style="display:flex;flex-direction:column;gap:6px">
               <label style="font-size:11.5px;color:var(--text-secondary);display:flex;align-items:center;gap:4px;cursor:pointer">
-                <input type="checkbox" id="auto-loop-cb" checked /> 发送后自动推进
+                <input type="checkbox" id="auto-loop-cb" checked /> <span id="autoloop-label">Auto-run loop</span>
               </label>
-              <button type="submit" class="btn primary" style="justify-content:center;padding:8px 16px">发送指令</button>
+              <button type="submit" class="btn primary" id="send-btn" style="justify-content:center;padding:8px 16px">Send</button>
             </div>
           </div>
         </form>
@@ -655,11 +655,14 @@
 </div>
 
 <script id="warroom-markdown">
+window.__warroomLang = "en";
+
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, m => (
     { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]
   ));
 }
+
 function formatInline(source) {
   const tokens = /`([^`\n]+)`|\[([^\]\n]+)\]\((https?:\/\/[^\s<>"'()]+)\)|\*\*((?:`[^`\n]+`|[^*`\n])+)\*\*|(?<![\p{L}\p{N}_])_(?!\s)((?:`[^`\n]+`|[^_`\n]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<!\s)_(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}*])\*(?!\s)((?:`[^`\n]+`|[^*`\n])+)(?<!\s)\*(?![\p{L}\p{N}*])|(?<![A-Za-z0-9_.@-])[@＠]([A-Za-z0-9][A-Za-z0-9_-]{0,23})|\b(ISS-\d{3,4})\b/giu;
   let html = "";
@@ -679,10 +682,13 @@ function formatInline(source) {
 }
 
 function codePanel(lang, code) {
+  const isZh = window.__warroomLang === "zh";
+  const expTxt = isZh ? "展开" : "Expand";
+  const copyTxt = isZh ? "复制" : "Copy";
   const toggle = code.split("\n").length > 16
-    ? '<button type="button" class="btn" data-code="expand" aria-expanded="false">展开</button>' : "";
+    ? '<button type="button" class="btn" data-code="expand" aria-expanded="false">' + expTxt + '</button>' : "";
   return '<div class="code-panel"><div class="code-actions"><span class="mono">' + esc(lang || "text") +
-    '</span>' + toggle + '<button type="button" class="btn" data-code="copy">复制</button></div>' +
+    '</span>' + toggle + '<button type="button" class="btn" data-code="copy">' + copyTxt + '</button></div>' +
     '<pre class="code-block"><code>' + esc(code).replace(/\r/g, "&#13;") + '</code></pre></div>';
 }
 
@@ -764,31 +770,261 @@ function safeMarkdown(source) {
 </script>
 
 <script>
-const ROLE_LABELS = {
-  leader: "👑 统筹组长",
-  reviewer: "🛡 只读审稿",
-  worker: "⚡ 读写工程",
-  human: "👤 人类决策",
-  system: "⚙️ 系统"
-};
-
-const SEV_LABELS = {
-  P0: "P0 阻断",
-  P1: "P1 严重",
-  P2: "P2 一般",
-  P3: "P3 建议"
-};
-
-const KIND_LABELS = {
-  bug: "缺陷 Bug",
-  logic: "逻辑严谨性",
-  design: "架构/UI可读性",
-  perf: "性能/并发",
-  doc: "文档规范",
-  task: "工程任务"
+const I18N = {
+  en: {
+    pageTitle: "Agent War Room — Multi-Agent Collaborative Workbench",
+    brand: "⚔️ War Room",
+    liveSync: "● Live",
+    reconnecting: "○ Reconnecting…",
+    loadingRoom: "Loading War Room…",
+    layoutSplit: "Split View",
+    layoutKanban: "Kanban",
+    layoutChat: "Reading",
+    runLoop: "▶ Run Loop",
+    pauseLoop: "⏸ Pause",
+    langToggle: "🌐 中文",
+    themeBtn: "🌗 Theme",
+    filterAll: "All Tickets",
+    filterActive: "Active",
+    filterHigh: "P0–P1 High",
+    newIssueBtn: "+ New Issue",
+    cfilterAll: "Full Timeline",
+    cfilterProse: "Discussion Only",
+    cfilterMilestones: "Ticket Events",
+    autoScroll: "Auto-scroll",
+    chatEmpty: "No messages yet. Mention a seat below to start collaborating.",
+    composerPlaceholder: "Steer as human decision-maker (click @seat above to mention, Cmd/Ctrl + Enter to send)…",
+    autoRunLoop: "Auto-run loop",
+    sendBtn: "Send",
+    noRooms: "No War Rooms registered yet.<br/>Run <code>roomctl.py init</code> to create one.",
+    leadPrefix: "Lead",
+    closedCount: (c, t) => `Closed ${c}/${t}`,
+    msgCount: (n) => `${n} msgs`,
+    goalPrefix: "Goal: ",
+    workspacePrefix: "Workspace: ",
+    isolationLabel: (mode) => `Isolation: ${mode === "worktree" ? "Git Worktree" : "File Mutex"}`,
+    relayRunning: "Auto-Relay Running",
+    relayPaused: "⏸ Auto-Relay Paused",
+    convergenceTitle: "Issue Convergence",
+    closedOfTotal: (c, t) => `${c} / ${t} Closed`,
+    statOpen: "Open",
+    statClaimed: "Claimed",
+    statReview: "In Review",
+    statClosed: "Closed",
+    workingFallback: "Reasoning & executing tools…",
+    readCursor: (seq) => `Read #${seq}`,
+    wakeLabel: "Wake:",
+    roleShort: { reviewer: "rev", leader: "lead", worker: "dev" },
+    mentionAll: "@all",
+    noLocks: "🔓 No active file locks",
+    colOpen: "OPEN",
+    colClaimed: "CLAIMED",
+    colReview: "IN REVIEW",
+    colClosed: "CLOSED",
+    noIssues: "No tickets",
+    filedBy: "Filed",
+    fixBy: "Fix",
+    verifiedBy: "Verified",
+    reopenPrefix: "Reopened: ",
+    liveExecuting: "is executing live…",
+    unreadJump: (n) => `${n} new message${n === 1 ? "" : "s"} ↓`,
+    expand: "Expand",
+    collapse: "Collapse",
+    copy: "Copy",
+    copied: "Copied!",
+    copyManual: "Selected — press Copy",
+    roles: {
+      leader: "👑 Leader",
+      reviewer: "🛡 Reviewer",
+      worker: "⚡ Worker",
+      human: "👤 Human",
+      system: "⚙️ System"
+    },
+    sevs: {
+      P0: "P0 Blocker",
+      P1: "P1 High",
+      P2: "P2 Medium",
+      P3: "P3 Low"
+    },
+    kinds: {
+      bug: "Bug",
+      logic: "Logic",
+      design: "Architecture / UX",
+      perf: "Concurrency / Perf",
+      doc: "Docs",
+      task: "Task"
+    },
+    events: {
+      created: "Issue Created",
+      claimed: "Claimed & Locked",
+      inReview: "In Review",
+      inReviewHint: " (click to inspect evidence)",
+      closed: "4-Eyes Verified",
+      reopened: "Reopened",
+      wontfix: "Won't Fix",
+      comment: "Comment",
+      system: "System"
+    },
+    drawer: {
+      close: "✕ Close",
+      reporter: "Reporter: ",
+      assignee: "Assignee: ",
+      unassigned: "Unassigned",
+      verifier: "Verifier: ",
+      pending: "Pending",
+      linkedFiles: "Linked Workspace Files (click to preview)",
+      problemTitle: "Problem Statement & Acceptance Criteria",
+      noDesc: "_No detailed description provided_",
+      evidenceTitle: "🧪 Resolution & Verification Evidence",
+      verifyTitle: "✅ 4-Eyes Independent Review Verdict",
+      reopenTitle: "↩️ Reopen Reason",
+      auditTitle: "State Audit Trail",
+      btnApprove: "✅ Approve & Close",
+      btnReopen: "↩️ Reopen",
+      btnWontfix: "🚫 Won't Fix",
+      btnComment: "💬 Add Comment",
+      loadingFile: "Loading ",
+      prompts: {
+        close: "Optional verification / close note:",
+        reopen: "Reason for reopening this ticket:",
+        wontfix: "Reason for marking Won't Fix:",
+        comment: "Comment text:",
+        newTitle: "New ticket title:",
+        newSev: "Severity (P0 / P1 / P2 / P3):",
+        newFiles: "Linked relative file paths (comma-separated, optional):",
+        newDesc: "Problem description & acceptance criteria:"
+      }
+    }
+  },
+  zh: {
+    pageTitle: "Agent War Room — 多智能体协作战情室",
+    brand: "⚔️ War Room 战情室",
+    liveSync: "● 实时同步",
+    reconnecting: "○ 重连中…",
+    loadingRoom: "正在加载战情室…",
+    layoutSplit: "双栏同屏",
+    layoutKanban: "专注看板",
+    layoutChat: "专注阅读",
+    runLoop: "▶ 推进讨论",
+    pauseLoop: "⏸ 暂停接力",
+    langToggle: "🌐 EN",
+    themeBtn: "🌗 主题",
+    filterAll: "全部工单",
+    filterActive: "未闭环",
+    filterHigh: "P0–P1 高优",
+    newIssueBtn: "+ 人工提单",
+    cfilterAll: "完整时间线",
+    cfilterProse: "仅看讨论正文",
+    cfilterMilestones: "仅看工单节点",
+    autoScroll: "自动滚底",
+    chatEmpty: "暂无讨论记录，可在下方输入框点名唤醒成员开始协作。",
+    composerPlaceholder: "以人类最高决策者身份发言（点上方 @席位 快捷点名，Cmd/Ctrl + Enter 发送）…",
+    autoRunLoop: "发送后自动推进",
+    sendBtn: "发送指令",
+    noRooms: "暂无战情室记录。<br/>通过 <code>roomctl.py init</code> 创建后将自动出现在此处。",
+    leadPrefix: "组长",
+    closedCount: (c, t) => `闭环 ${c}/${t}`,
+    msgCount: (n) => `${n} 条讨论`,
+    goalPrefix: "目标：",
+    workspacePrefix: "工作区：",
+    isolationLabel: (mode) => `隔离: ${mode === "worktree" ? "Git Worktree" : "文件互斥锁"}`,
+    relayRunning: "自动接力运行中",
+    relayPaused: "⏸ 已暂停自动接力",
+    convergenceTitle: "工单收敛进度",
+    closedOfTotal: (c, t) => `${c} / ${t} 已闭环`,
+    statOpen: "待办",
+    statClaimed: "修复中",
+    statReview: "待复核",
+    statClosed: "已结单",
+    workingFallback: "正在思考与执行工具…",
+    readCursor: (seq) => `已读 #${seq}`,
+    wakeLabel: "点名唤醒：",
+    roleShort: { reviewer: "审", leader: "组长", worker: "修" },
+    mentionAll: "@所有人",
+    noLocks: "🔓 当前无文件写锁占用",
+    colOpen: "待处理 (OPEN)",
+    colClaimed: "修复中 (CLAIMED)",
+    colReview: "待独立复核 (IN REVIEW)",
+    colClosed: "已闭环 (CLOSED)",
+    noIssues: "暂无工单",
+    filedBy: "提单",
+    fixBy: "修复",
+    verifiedBy: "验收",
+    reopenPrefix: "打回原因: ",
+    liveExecuting: "正在实时执行…",
+    unreadJump: (n) => `${n} 条新消息 ↓`,
+    expand: "展开",
+    collapse: "收起",
+    copy: "复制",
+    copied: "已复制",
+    copyManual: "已选中，请手动复制",
+    roles: {
+      leader: "👑 统筹组长",
+      reviewer: "🛡 只读审稿",
+      worker: "⚡ 读写工程",
+      human: "👤 人类决策",
+      system: "⚙️ 系统"
+    },
+    sevs: {
+      P0: "P0 阻断",
+      P1: "P1 严重",
+      P2: "P2 一般",
+      P3: "P3 建议"
+    },
+    kinds: {
+      bug: "缺陷 Bug",
+      logic: "逻辑严谨性",
+      design: "架构/UI可读性",
+      perf: "性能/并发",
+      doc: "文档规范",
+      task: "工程任务"
+    },
+    events: {
+      created: "新建工单",
+      claimed: "认领并加锁",
+      inReview: "提交待复核",
+      inReviewHint: "（点击查看测试凭据）",
+      closed: "独立验收通过",
+      reopened: "打回重修",
+      wontfix: "裁决不修",
+      comment: "工单批注",
+      system: "系统动态"
+    },
+    drawer: {
+      close: "✕ 关闭",
+      reporter: "提单人：",
+      assignee: "负责人：",
+      unassigned: "未认领",
+      verifier: "验收人：",
+      pending: "待复核",
+      linkedFiles: "关联源码文件（点击直接预览）",
+      problemTitle: "问题描述与验收标准",
+      noDesc: "_未填写详细描述_",
+      evidenceTitle: "🧪 修复方案与实测凭据",
+      verifyTitle: "✅ 4-Eyes 独立复核结论",
+      reopenTitle: "↩️ 打回重修原因",
+      auditTitle: "状态流转审计轨迹",
+      btnApprove: "✅ 人工核准结单",
+      btnReopen: "↩️ 打回重修",
+      btnWontfix: "🚫 裁决不修 (Won't Fix)",
+      btnComment: "💬 追加人工批注",
+      loadingFile: "正在读取 ",
+      prompts: {
+        close: "输入核准结单备注（可留空）：",
+        reopen: "输入打回重修的具体原因：",
+        wontfix: "输入裁决不予修改的原因：",
+        comment: "输入工单批注内容：",
+        newTitle: "新工单标题：",
+        newSev: "优先级 (P0 / P1 / P2 / P3)：",
+        newFiles: "关联相对文件路径（多个用逗号分隔，可留空）：",
+        newDesc: "问题描述与验收要求："
+      }
+    }
+  }
 };
 
 let state = {
+  lang: localStorage.getItem("warroom_lang") === "zh" ? "zh" : "en",
   rooms: [],
   currentRoomDir: null,
   snapshot: null,
@@ -803,54 +1039,91 @@ let state = {
   lastRenderedSeq: -1
 };
 
+function T() {
+  return I18N[state.lang] || I18N.en;
+}
+
+function applyStaticLocale() {
+  const t = T();
+  window.__warroomLang = state.lang;
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.title = t.pageTitle;
+  updateText(document.getElementById("brand-title"), t.brand);
+  if (!state.snapshot) updateText(document.getElementById("room-title"), t.loadingRoom);
+  updateText(document.querySelector('#layout-tabs [data-mode="split"]'), t.layoutSplit);
+  updateText(document.querySelector('#layout-tabs [data-mode="kanban"]'), t.layoutKanban);
+  updateText(document.querySelector('#layout-tabs [data-mode="chat"]'), t.layoutChat);
+  updateText(document.getElementById("run-loop-btn"), t.runLoop);
+  updateText(document.getElementById("stop-loop-btn"), t.pauseLoop);
+  updateText(document.getElementById("lang-btn"), t.langToggle);
+  updateText(document.getElementById("theme-btn"), t.themeBtn);
+  updateText(document.querySelector('#kanban-filters [data-filter="all"]'), t.filterAll);
+  updateText(document.querySelector('#kanban-filters [data-filter="open_only"]'), t.filterActive);
+  updateText(document.querySelector('#kanban-filters [data-filter="high"]'), t.filterHigh);
+  updateText(document.getElementById("new-issue-btn"), t.newIssueBtn);
+  updateText(document.querySelector('#chat-filters [data-cfilter="all"]'), t.cfilterAll);
+  updateText(document.querySelector('#chat-filters [data-cfilter="prose"]'), t.cfilterProse);
+  updateText(document.querySelector('#chat-filters [data-cfilter="milestones"]'), t.cfilterMilestones);
+  updateText(document.getElementById("autoscroll-label"), t.autoScroll);
+  updateText(document.getElementById("chat-empty"), t.chatEmpty);
+  document.getElementById("composer-input").placeholder = t.composerPlaceholder;
+  updateText(document.getElementById("autoloop-label"), t.autoRunLoop);
+  updateText(document.getElementById("send-btn"), t.sendBtn);
+  if (state.unread > 0) {
+    document.getElementById("jump-latest").textContent = t.unreadJump(state.unread);
+  }
+}
+
 document.addEventListener("click", async event => {
   const button = event.target.closest("button[data-code]");
   if (!button) return;
+  const t = T();
   const panel = button.closest(".code-panel");
   if (button.dataset.code === "expand") {
     const expanded = panel.classList.toggle("expanded");
     button.setAttribute("aria-expanded", String(expanded));
-    button.textContent = expanded ? "收起" : "展开";
+    button.textContent = expanded ? t.collapse : t.expand;
     return;
   }
   const code = panel.querySelector("code");
   try {
     await navigator.clipboard.writeText(code.textContent);
-    button.textContent = "已复制";
+    button.textContent = t.copied;
   } catch {
     window.getSelection()?.selectAllChildren(code);
-    button.textContent = "已选中，请手动复制";
+    button.textContent = t.copyManual;
   }
-  setTimeout(() => { button.textContent = "复制"; }, 2000);
+  setTimeout(() => { button.textContent = T().copy; }, 2000);
 });
 
 function parseIssueEventSummary(msg) {
   const t = String(msg.text || "");
+  const ev = T().events;
   const issMatch = t.match(/\b(ISS-\d{3,4})\b/i);
   const issId = issMatch ? issMatch[1].toUpperCase() : null;
   if (t.startsWith("[JIRA CREATED]")) {
-    return { icon: "🎫", label: "新建工单", body: t.replace("[JIRA CREATED]", "").trim(), issId };
+    return { icon: "🎫", label: ev.created, body: t.replace("[JIRA CREATED]", "").trim(), issId };
   }
   if (t.startsWith("[JIRA CLAIMED]")) {
-    return { icon: "🔒", label: "认领并加锁", body: t.replace("[JIRA CLAIMED]", "").trim(), issId };
+    return { icon: "🔒", label: ev.claimed, body: t.replace("[JIRA CLAIMED]", "").trim(), issId };
   }
   if (t.startsWith("[JIRA IN_REVIEW]")) {
     const shortBody = t.replace("[JIRA IN_REVIEW]", "").split("| Evidence:")[0].trim();
-    return { icon: "🧪", label: "提交待复核", body: shortBody + "（点击查看测试凭据）", issId };
+    return { icon: "🧪", label: ev.inReview, body: shortBody + ev.inReviewHint, issId };
   }
   if (t.startsWith("[JIRA CLOSED]")) {
-    return { icon: "✅", label: "独立验收通过", body: t.replace("[JIRA CLOSED]", "").trim(), issId };
+    return { icon: "✅", label: ev.closed, body: t.replace("[JIRA CLOSED]", "").trim(), issId };
   }
   if (t.startsWith("[JIRA REOPENED]")) {
-    return { icon: "↩️", label: "打回重修", body: t.replace("[JIRA REOPENED]", "").trim(), issId };
+    return { icon: "↩️", label: ev.reopened, body: t.replace("[JIRA REOPENED]", "").trim(), issId };
   }
   if (t.startsWith("[JIRA WONTFIX]")) {
-    return { icon: "🚫", label: "裁决不修", body: t.replace("[JIRA WONTFIX]", "").trim(), issId };
+    return { icon: "🚫", label: ev.wontfix, body: t.replace("[JIRA WONTFIX]", "").trim(), issId };
   }
   if (t.startsWith("[JIRA COMMENT]")) {
-    return { icon: "💬", label: "工单批注", body: t.replace("[JIRA COMMENT]", "").trim(), issId };
+    return { icon: "💬", label: ev.comment, body: t.replace("[JIRA COMMENT]", "").trim(), issId };
   }
-  return { icon: "⚙️", label: "系统动态", body: t, issId };
+  return { icon: "⚙️", label: ev.system, body: t, issId };
 }
 
 async function fetchRooms() {
@@ -890,7 +1163,7 @@ function connectSSE(roomDir) {
 
   es.addEventListener("snapshot", (ev) => {
     if (es !== state.eventSource) return;
-    updateText(dot, "● 实时同步");
+    updateText(dot, T().liveSync);
     if (dot.className !== "badge worker") dot.className = "badge worker";
     state.snapshot = JSON.parse(ev.data);
     renderSnapshot();
@@ -899,7 +1172,7 @@ function connectSSE(roomDir) {
 
   es.onerror = () => {
     if (es !== state.eventSource) return;
-    dot.textContent = "○ 重连中…";
+    dot.textContent = T().reconnecting;
     dot.className = "badge reviewer";
   };
 }
@@ -928,7 +1201,7 @@ function updateHtml(element, html) {
 }
 
 function updateText(element, text) {
-  if (element.textContent !== text) element.textContent = text;
+  if (element && element.textContent !== text) element.textContent = text;
 }
 
 function syncRows(parent, entries, render) {
@@ -961,8 +1234,9 @@ function markupRow(html) {
 
 function renderRoomSidebar() {
   const el = document.getElementById("room-list");
+  const t = T();
   if (!state.rooms.length) {
-    updateHtml(el, `<div style="padding:16px;color:var(--text-muted);font-size:13px">暂无战情室记录。<br/>通过 <code>roomctl.py init</code> 创建后将自动出现在此处。</div>`);
+    updateHtml(el, `<div style="padding:16px;color:var(--text-muted);font-size:13px">${t.noRooms}</div>`);
     return;
   }
   const html = state.rooms.map(r => {
@@ -976,8 +1250,8 @@ function renderRoomSidebar() {
           ${running ? '<span class="pulse-dot"></span> ' : ""}${esc(r.title)}
         </div>
         <div class="room-item-meta">
-          <span>组长 @${esc(r.leader)}</span>
-          <span>${total ? `闭环 ${closed}/${total}` : `${r.total_messages} 条讨论`}</span>
+          <span>${esc(t.leadPrefix)} @${esc(r.leader)}</span>
+          <span>${total ? esc(t.closedCount(closed, total)) : esc(t.msgCount(r.total_messages))}</span>
         </div>
       </div>
     `;
@@ -1002,16 +1276,18 @@ document.getElementById("mention-bar").addEventListener("click", event => {
 function renderSnapshot() {
   const snap = state.snapshot;
   if (!snap) return;
+  const t = T();
   const { room, issues, messages, locks, live, loop_active } = snap;
 
+  updateText(document.getElementById("conn-dot"), t.liveSync);
   updateText(document.getElementById("room-title"), room.title || room.room_id);
-  updateText(document.getElementById("room-goal"), room.goal ? `目标：${room.goal}` : `工作区：${room.workspace}`);
+  updateText(document.getElementById("room-goal"), room.goal ? `${t.goalPrefix}${room.goal}` : `${t.workspacePrefix}${room.workspace}`);
 
   const badgesHtml = [
-    `<span class="badge leader">组长 @${esc(room.leader)}</span>`,
-    `<span class="badge" style="border:1px solid var(--border)">隔离: ${room.isolation_mode === "worktree" ? "Git Worktree" : "文件互斥锁"}</span>`,
-    loop_active ? `<span class="badge worker"><span class="pulse-dot"></span> 自动接力运行中</span>` : "",
-    room.relay_paused ? `<span class="badge reviewer">⏸ 已暂停自动接力</span>` : ""
+    `<span class="badge leader">${esc(t.leadPrefix)} @${esc(room.leader)}</span>`,
+    `<span class="badge" style="border:1px solid var(--border)">${esc(t.isolationLabel(room.isolation_mode))}</span>`,
+    loop_active ? `<span class="badge worker"><span class="pulse-dot"></span> ${esc(t.relayRunning)}</span>` : "",
+    room.relay_paused ? `<span class="badge reviewer">${esc(t.relayPaused)}</span>` : ""
   ].join(" ");
   updateHtml(document.getElementById("room-mode-badges"), badgesHtml);
 
@@ -1027,20 +1303,20 @@ function renderSnapshot() {
   const pct = (n) => total ? ((n / total) * 100).toFixed(1) + "%" : "0%";
   updateHtml(document.getElementById("progress-box"), `
     <div class="progress-labels">
-      <span>工单收敛进度</span>
-      <span>${counts.closed} / ${total} 已闭环</span>
+      <span>${esc(t.convergenceTitle)}</span>
+      <span>${esc(t.closedOfTotal(counts.closed, total))}</span>
     </div>
     <div class="progress-bar">
-      <div class="progress-seg" style="width:${pct(counts.closed)};background:var(--emerald)" title="已闭环 ${counts.closed}"></div>
-      <div class="progress-seg" style="width:${pct(counts.review)};background:var(--indigo)" title="待复核 ${counts.review}"></div>
-      <div class="progress-seg" style="width:${pct(counts.claimed)};background:var(--sky)" title="处理中 ${counts.claimed}"></div>
-      <div class="progress-seg" style="width:${pct(counts.open)};background:var(--amber)" title="待认领 ${counts.open}"></div>
+      <div class="progress-seg" style="width:${pct(counts.closed)};background:var(--emerald)" title="${esc(t.statClosed)} ${counts.closed}"></div>
+      <div class="progress-seg" style="width:${pct(counts.review)};background:var(--indigo)" title="${esc(t.statReview)} ${counts.review}"></div>
+      <div class="progress-seg" style="width:${pct(counts.claimed)};background:var(--sky)" title="${esc(t.statClaimed)} ${counts.claimed}"></div>
+      <div class="progress-seg" style="width:${pct(counts.open)};background:var(--amber)" title="${esc(t.statOpen)} ${counts.open}"></div>
     </div>
     <div style="font-size:11.5px;color:var(--text-muted);display:flex;justify-content:space-between">
-      <span>待办 ${counts.open}</span>
-      <span>修复中 ${counts.claimed}</span>
-      <span>待复核 ${counts.review}</span>
-      <span>已结单 ${counts.closed}</span>
+      <span>${esc(t.statOpen)} ${counts.open}</span>
+      <span>${esc(t.statClaimed)} ${counts.claimed}</span>
+      <span>${esc(t.statReview)} ${counts.review}</span>
+      <span>${esc(t.statClosed)} ${counts.closed}</span>
     </div>
   `);
 
@@ -1051,10 +1327,10 @@ function renderSnapshot() {
     const ls = liveSeats[h] || {};
     const isRunning = ls.state === "running";
     const modelName = ls.model || s.model || s.harness;
-    const roleTag = ROLE_LABELS[s.role] || s.role;
+    const roleTag = t.roles[s.role] || s.role;
     const subText = isRunning
-      ? (ls.activity || "正在思考与执行工具…")
-      : (s.persona || `${s.harness} · 已读 #${s.last_delivered_seq || 0}`);
+      ? (ls.activity || t.workingFallback)
+      : (s.persona || `${s.harness} · ${t.readCursor(s.last_delivered_seq || 0)}`);
     return `
       <div class="seat-pill-card ${isRunning ? "running" : ""}" title="${esc(s.persona || "")}">
         <div class="seat-top">
@@ -1071,17 +1347,17 @@ function renderSnapshot() {
 
   // Mention Quick Bar
   updateHtml(document.getElementById("mention-bar"),
-    `<span style="color:var(--text-muted)">点名唤醒：</span>` +
+    `<span style="color:var(--text-muted)">${esc(t.wakeLabel)}</span>` +
     seatsEntries.map(([h, s]) =>
-      `<button type="button" class="mention-chip" data-mention="@${esc(h)}">@${esc(h)} <span style="font-weight:400;color:var(--text-muted)">(${s.role === 'reviewer' ? '审' : s.role === 'leader' ? '组长' : '修'})</span></button>`
+      `<button type="button" class="mention-chip" data-mention="@${esc(h)}">@${esc(h)} <span style="font-weight:400;color:var(--text-muted)">(${esc(t.roleShort[s.role] || s.role)})</span></button>`
     ).join("") +
-    `<button type="button" class="mention-chip" data-mention="@all">@所有人</button>`);
+    `<button type="button" class="mention-chip" data-mention="@all">${esc(t.mentionAll)}</button>`);
 
   // Locks summary
   const lockEntries = Object.entries(locks || {});
   updateHtml(document.getElementById("locks-summary"), lockEntries.length
     ? lockEntries.map(([f, info]) => `<span class="badge lock">🔒 ${esc(f)} → @${esc(info.assignee)}</span>`).join(" ")
-    : "🔓 当前无文件写锁占用");
+    : esc(t.noLocks));
 
   renderKanban(issues, locks || {});
   renderChat(messages, room, liveSeats);
@@ -1094,6 +1370,7 @@ function renderSnapshot() {
 }
 
 function renderKanban(issues, locks) {
+  const t = T();
   const filtered = issues.filter(i => {
     if (state.kanbanFilter === "open_only") return !["CLOSED", "WONTFIX"].includes(i.status);
     if (state.kanbanFilter === "high") return ["P0", "P1"].includes(i.severity);
@@ -1101,10 +1378,10 @@ function renderKanban(issues, locks) {
   });
 
   const cols = [
-    { title: "待处理 (OPEN)", match: ["OPEN", "REOPENED"] },
-    { title: "修复中 (CLAIMED)", match: ["CLAIMED"] },
-    { title: "待独立复核 (IN REVIEW)", match: ["IN_REVIEW"] },
-    { title: "已闭环 (CLOSED)", match: ["CLOSED", "WONTFIX"] }
+    { title: t.colOpen, match: ["OPEN", "REOPENED"] },
+    { title: t.colClaimed, match: ["CLAIMED"] },
+    { title: t.colReview, match: ["IN_REVIEW"] },
+    { title: t.colClosed, match: ["CLOSED", "WONTFIX"] }
   ];
 
   const sevRank = { P0: 0, P1: 1, P2: 2, P3: 3 };
@@ -1123,15 +1400,15 @@ function renderKanban(issues, locks) {
             const locked = locks[f] && locks[f].issue_id === i.id;
             return `<span class="file-chip mono">${locked ? "🔒 " : "📄 "}${esc(f)}</span>`;
           }).join("");
-          const flowParts = [`提单 <b>@${esc(i.reporter)}</b>`];
-          if (i.assignee) flowParts.push(`→ 修复 <b>@${esc(i.assignee)}</b>`);
-          if (i.verifier) flowParts.push(`→ 验收 <b>@${esc(i.verifier)}</b>`);
-          const summaryNote = i.status === "REOPENED" ? `打回原因: ${i.reopen_reason}` : (i.close_note || i.evidence || i.description || "");
+          const flowParts = [`${esc(t.filedBy)} <b>@${esc(i.reporter)}</b>`];
+          if (i.assignee) flowParts.push(`→ ${esc(t.fixBy)} <b>@${esc(i.assignee)}</b>`);
+          if (i.verifier) flowParts.push(`→ ${esc(t.verifiedBy)} <b>@${esc(i.verifier)}</b>`);
+          const summaryNote = i.status === "REOPENED" ? `${t.reopenPrefix}${i.reopen_reason}` : (i.close_note || i.evidence || i.description || "");
           return `
             <div class="issue-card" data-iss="${esc(i.id)}">
               <div class="ic-top">
-                <span class="ic-id mono">${esc(i.id)} · ${esc(KIND_LABELS[i.kind] || i.kind)}</span>
-                <span class="sev-badge sev-${esc(i.severity)}">${esc(SEV_LABELS[i.severity] || i.severity)}</span>
+                <span class="ic-id mono">${esc(i.id)} · ${esc(t.kinds[i.kind] || i.kind)}</span>
+                <span class="sev-badge sev-${esc(i.severity)}">${esc(t.sevs[i.severity] || i.severity)}</span>
               </div>
               <div class="ic-title">${esc(i.title)}</div>
               <div class="ic-flow">${flowParts.join(" ")}</div>
@@ -1139,7 +1416,7 @@ function renderKanban(issues, locks) {
               ${summaryNote ? `<div class="ic-evidence-preview">${esc(summaryNote)}</div>` : ""}
             </div>
           `;
-        }).join("") : `<div style="padding:26px 8px;text-align:center;color:var(--text-muted);font-size:12.5px">暂无工单</div>`}
+        }).join("") : `<div style="padding:26px 8px;text-align:center;color:var(--text-muted);font-size:12.5px">${esc(t.noIssues)}</div>`}
       </div>
     `;
   }).join("");
@@ -1151,6 +1428,7 @@ function renderKanban(issues, locks) {
 }
 
 function messageMarkup(m, room, liveSeats) {
+  const t = T();
   const timeStr = (m.ts || "").slice(11, 19);
   if (m.kind === "issue_event" || m.kind === "system") {
     const ev = parseIssueEventSummary(m);
@@ -1176,7 +1454,7 @@ function messageMarkup(m, room, liveSeats) {
         <div class="speaker-info">
           <span class="avatar ${esc(role)}">${esc(initial)}</span>
           <span class="speaker-name">@${esc(m.sender)}</span>
-          <span class="badge ${esc(role)}">${esc(ROLE_LABELS[role] || role)}</span>
+          <span class="badge ${esc(role)}">${esc(t.roles[role] || role)}</span>
           ${modelBadge ? `<span class="mono" style="font-size:11.5px;color:var(--text-muted)">${esc(modelBadge)}</span>` : ""}
         </div>
         <span class="msg-seq mono">#${esc(m.seq)} · ${esc(timeStr)}</span>
@@ -1195,7 +1473,7 @@ function liveCard(card, seat, handle) {
         <div class="live-preview"></div><div class="live-steps mono"></div>
       </div>`);
   }
-  updateText(card.querySelector("strong"), "@" + handle + " (" + (seat.model || seat.harness || "") + ") 正在实时执行…");
+  updateText(card.querySelector("strong"), "@" + handle + " (" + (seat.model || seat.harness || "") + ") " + T().liveExecuting);
   updateText(card.querySelector(".live-activity"), seat.activity || "");
   updateText(card.querySelector(".live-preview"), seat.preview || "");
   const steps = (seat.recent_steps || []).slice(-5);
@@ -1224,7 +1502,7 @@ function showUnread(count) {
   if (count === state.unread) return;
   state.unread = count;
   jump.hidden = count === 0;
-  jump.textContent = count + " 条新消息 ↓";
+  jump.textContent = T().unreadJump(count);
 }
 
 function jumpToLatest() {
@@ -1259,7 +1537,7 @@ function renderChat(messages, room, liveSeats) {
   const running = Object.entries(liveSeats || {}).filter(([, seat]) => seat?.state === "running");
   const history = document.getElementById("chat-history");
   syncRows(history, visible.map(message => [String(message.seq), message]), (row, message) => {
-    const key = JSON.stringify(message);
+    const key = state.lang + ":" + JSON.stringify(message);
     if (row && messageKeys.get(row) === key) return row;
     const next = markupRow(messageMarkup(message, room, liveSeats));
     messageKeys.set(next, key);
@@ -1289,8 +1567,10 @@ function openIssueById(issId) {
 
 function renderIssueDrawer(iss, room) {
   const el = document.getElementById("drawer-content");
+  const t = T();
+  const d = t.drawer;
   const files = iss.files || [];
-  const signature = JSON.stringify([state.currentRoomDir, iss]);
+  const signature = JSON.stringify([state.lang, state.currentRoomDir, iss]);
   if (el.issueSignature === signature) return;
   const sameIssue = el.issueId === iss.id;
   const oldSlot = sameIssue && el.querySelector("#file-preview-slot");
@@ -1302,25 +1582,25 @@ function renderIssueDrawer(iss, room) {
       <div>
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
           <span class="mono" style="font-weight:700;font-size:14px">${esc(iss.id)}</span>
-          <span class="sev-badge sev-${esc(iss.severity)}">${esc(SEV_LABELS[iss.severity] || iss.severity)}</span>
+          <span class="sev-badge sev-${esc(iss.severity)}">${esc(t.sevs[iss.severity] || iss.severity)}</span>
           <span class="badge leader">${esc(iss.status)}</span>
-          <span style="font-size:12px;color:var(--text-muted)">${esc(KIND_LABELS[iss.kind] || iss.kind)}</span>
+          <span style="font-size:12px;color:var(--text-muted)">${esc(t.kinds[iss.kind] || iss.kind)}</span>
         </div>
         <h2 style="margin:0;font-size:17px;line-height:1.4">${esc(iss.title)}</h2>
       </div>
-      <button type="button" class="btn" id="close-drawer-btn">✕ 关闭</button>
+      <button type="button" class="btn" id="close-drawer-btn">${esc(d.close)}</button>
     </div>
 
     <div class="drawer-body">
       <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;background:var(--surface-2);padding:10px 14px;border-radius:10px;border:1px solid var(--border)">
-        <span>提单人：<b>@${esc(iss.reporter)}</b></span>
-        <span>负责人：<b>${iss.assignee ? "@" + esc(iss.assignee) : "未认领"}</b></span>
-        <span>验收人：<b>${iss.verifier ? "@" + esc(iss.verifier) : "待复核"}</b></span>
+        <span>${esc(d.reporter)}<b>@${esc(iss.reporter)}</b></span>
+        <span>${esc(d.assignee)}<b>${iss.assignee ? "@" + esc(iss.assignee) : esc(d.unassigned)}</b></span>
+        <span>${esc(d.verifier)}<b>${iss.verifier ? "@" + esc(iss.verifier) : esc(d.pending)}</b></span>
       </div>
 
       ${files.length ? `
         <div>
-          <div style="font-weight:700;font-size:13px;margin-bottom:6px">关联源码文件（点击直接预览）</div>
+          <div style="font-weight:700;font-size:13px;margin-bottom:6px">${esc(d.linkedFiles)}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
             ${files.map(f => `<button type="button" class="btn mono preview-file-btn" data-path="${esc(f)}" style="padding:4px 10px;font-size:12px">📄 ${esc(f)}</button>`).join("")}
           </div>
@@ -1329,33 +1609,33 @@ function renderIssueDrawer(iss, room) {
       ` : ""}
 
       <div>
-        <div style="font-weight:700;font-size:13px;margin-bottom:6px">问题描述与验收标准</div>
-        <div class="callout md-prose">${safeMarkdown(iss.description || "_未填写详细描述_")}</div>
+        <div style="font-weight:700;font-size:13px;margin-bottom:6px">${esc(d.problemTitle)}</div>
+        <div class="callout md-prose">${safeMarkdown(iss.description || d.noDesc)}</div>
       </div>
 
       ${iss.evidence ? `
         <div class="callout evidence">
-          <div class="callout-title">🧪 修复方案与实测凭据 (@${esc(iss.assignee)})</div>
+          <div class="callout-title">${esc(d.evidenceTitle)} (@${esc(iss.assignee)})</div>
           <div class="md-prose">${safeMarkdown(iss.evidence)}</div>
         </div>
       ` : ""}
 
       ${iss.close_note ? `
         <div class="callout verify">
-          <div class="callout-title">✅ 4-Eyes 独立复核结论 (@${esc(iss.verifier)})</div>
+          <div class="callout-title">${esc(d.verifyTitle)} (@${esc(iss.verifier)})</div>
           <div class="md-prose">${safeMarkdown(iss.close_note)}</div>
         </div>
       ` : ""}
 
       ${iss.reopen_reason ? `
         <div class="callout reopen">
-          <div class="callout-title">↩️ 打回重修原因</div>
+          <div class="callout-title">${esc(d.reopenTitle)}</div>
           <div class="md-prose">${safeMarkdown(iss.reopen_reason)}</div>
         </div>
       ` : ""}
 
       <div>
-        <div style="font-weight:700;font-size:13px;margin-bottom:8px">状态流转审计轨迹</div>
+        <div style="font-weight:700;font-size:13px;margin-bottom:8px">${esc(d.auditTitle)}</div>
         <div class="audit-list">
           ${(iss.history || []).map(h => `
             <div>
@@ -1368,10 +1648,10 @@ function renderIssueDrawer(iss, room) {
     </div>
 
     <div class="drawer-foot">
-      ${iss.status !== "CLOSED" ? `<button type="button" class="btn success" data-iact="close">✅ 人工核准结单</button>` : ""}
-      ${iss.status !== "OPEN" ? `<button type="button" class="btn danger" data-iact="reopen">↩️ 打回重修</button>` : ""}
-      ${iss.status !== "WONTFIX" ? `<button type="button" class="btn" data-iact="wontfix">🚫 裁决不修 (Won't Fix)</button>` : ""}
-      <button type="button" class="btn" data-iact="comment">💬 追加人工批注</button>
+      ${iss.status !== "CLOSED" ? `<button type="button" class="btn success" data-iact="close">${esc(d.btnApprove)}</button>` : ""}
+      ${iss.status !== "OPEN" ? `<button type="button" class="btn danger" data-iact="reopen">${esc(d.btnReopen)}</button>` : ""}
+      ${iss.status !== "WONTFIX" ? `<button type="button" class="btn" data-iact="wontfix">${esc(d.btnWontfix)}</button>` : ""}
+      <button type="button" class="btn" data-iact="comment">${esc(d.btnComment)}</button>
     </div>
   `;
 
@@ -1385,7 +1665,7 @@ function renderIssueDrawer(iss, room) {
     btn.onclick = async () => {
       const slot = el.querySelector("#file-preview-slot");
       slot.dataset.path = btn.dataset.path;
-      slot.innerHTML = `<div style="font-size:12px;color:var(--text-muted)">正在读取 ${esc(btn.dataset.path)}…</div>`;
+      slot.innerHTML = `<div style="font-size:12px;color:var(--text-muted)">${esc(T().drawer.loadingFile)}${esc(btn.dataset.path)}…</div>`;
       const res = await fetch(`/api/file?room=${encodeURIComponent(state.currentRoomDir)}&path=${encodeURIComponent(btn.dataset.path)}`);
       const data = await res.json();
       if (slot.dataset.path !== btn.dataset.path) return;
@@ -1403,12 +1683,7 @@ function renderIssueDrawer(iss, room) {
   el.querySelectorAll("[data-iact]").forEach(btn => {
     btn.onclick = async () => {
       const act = btn.dataset.iact;
-      const prompts = {
-        close: "输入核准结单备注（可留空）：",
-        reopen: "输入打回重修的具体原因：",
-        wontfix: "输入裁决不予修改的原因：",
-        comment: "输入工单批注内容："
-      };
+      const prompts = T().drawer.prompts;
       const input = window.prompt(prompts[act], "");
       if (input === null) return;
       if (["reopen", "wontfix", "comment"].includes(act) && !input.trim()) return;
@@ -1444,6 +1719,14 @@ document.getElementById("drawer-backdrop").onclick = (e) => {
 
 document.getElementById("toggle-sidebar-btn").onclick = () => {
   document.getElementById("app").classList.toggle("sidebar-collapsed");
+};
+
+document.getElementById("lang-btn").onclick = () => {
+  state.lang = state.lang === "en" ? "zh" : "en";
+  localStorage.setItem("warroom_lang", state.lang);
+  applyStaticLocale();
+  renderRoomSidebar();
+  if (state.snapshot) renderSnapshot();
 };
 
 document.getElementById("theme-btn").onclick = () => {
@@ -1509,11 +1792,12 @@ document.getElementById("stop-loop-btn").onclick = async () => {
 
 document.getElementById("new-issue-btn").onclick = async () => {
   if (!state.currentRoomDir) return;
-  const title = window.prompt("新工单标题：");
+  const p = T().drawer.prompts;
+  const title = window.prompt(p.newTitle);
   if (!title || !title.trim()) return;
-  const severity = (window.prompt("优先级 (P0 / P1 / P2 / P3)：", "P1") || "P1").toUpperCase();
-  const files = window.prompt("关联相对文件路径（多个用逗号分隔，可留空）：", "") || "";
-  const description = window.prompt("问题描述与验收要求：", "") || "";
+  const severity = (window.prompt(p.newSev, "P1") || "P1").toUpperCase();
+  const files = window.prompt(p.newFiles, "") || "";
+  const description = window.prompt(p.newDesc, "") || "";
   await fetch("/api/issue", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1552,6 +1836,7 @@ document.getElementById("composer-input").addEventListener("keydown", (e) => {
   }
 });
 
+applyStaticLocale();
 fetchRooms();
 </script>
 </body>

@@ -103,7 +103,7 @@ test("ISS-003: append, count once, jump, follow only near bottom, respect opt-ou
   send();
   assert.equal(stream.scrollTop, 100);
   assert.ok(first === query(".chat-card"));
-  assert.match(query("#jump-latest").textContent, /^2 条/);
+  assert.match(query("#jump-latest").textContent, /^2 new messages/);
   query("#jump-latest").click();
   assert.equal(stream.scrollTop, stream.scrollHeight - stream.clientHeight);
   assert.ok(query("#jump-latest").hidden);
@@ -119,7 +119,7 @@ test("ISS-003: append, count once, jump, follow only near bottom, respect opt-ou
   snap.messages.push(message(6, "off"));
   send();
   assert.equal(stream.scrollTop, oldTop);
-  assert.match(query("#jump-latest").textContent, /^1 条/);
+  assert.match(query("#jump-latest").textContent, /^1 new message ↓$/);
 });
 
 test("ISS-003: filters, changed content and room switch do not reuse stale rows or drawer", context => {
@@ -190,7 +190,7 @@ test("ISS-004: isolated failure and working drawer, long code controls", async c
   assert.equal(query(".plain-fallback").textContent, "<bad>");
   assert.equal(query("bad"), null);
   query(".issue-card").click();
-  assert.match(query(".drawer-body em").textContent, /未填写/);
+  assert.match(query(".drawer-body em").textContent, /No detailed description/);
   const expand = query("[data-code=expand]");
   expand.click();
   assert.equal(expand.getAttribute("aria-expanded"), "true");
@@ -226,7 +226,7 @@ for (const mode of ["following", "reading", "opted out"]) {
     } else {
       assert.equal(stream.scrollTop, before);
       assert.equal(jump.hidden, false);
-      assert.match(jump.textContent, /^2 条/);
+      assert.match(jump.textContent, /^2 new messages/);
       jump.click();
       assert.equal(stream.scrollTop, stream.scrollHeight - stream.clientHeight);
     }
@@ -282,4 +282,18 @@ test("ISS-004: formatted references, mentions and code remain interactive and is
   send();
   query("strong .issue-ref-tag").click();
   assert.match(query(".drawer-head").textContent, /ISS-001/);
+});
+
+test("English default UI and live EN / 中文 locale toggle", context => {
+  const {win, query, send} = fixture(context);
+  send();
+  assert.equal(win.document.documentElement.lang, "en");
+  assert.equal(query("#run-loop-btn").textContent, "▶ Run Loop");
+  assert.match(query("#progress-box").textContent, /Issue Convergence/);
+  query("#lang-btn").click();
+  assert.equal(win.document.documentElement.lang, "zh-CN");
+  assert.equal(query("#run-loop-btn").textContent, "▶ 推进讨论");
+  assert.match(query("#progress-box").textContent, /工单收敛进度/);
+  query("#lang-btn").click();
+  assert.equal(win.document.documentElement.lang, "en");
 });

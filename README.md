@@ -125,8 +125,8 @@ python3 ~/.agents/skills/agent-warroom/scripts/roomctl.py serve --port 8765 --op
 ```
 
 Key human-readability features in the Web UI (`http://127.0.0.1:8765/`):
-- **3 Layout Modes**: **Split Workbench** (`双栏同屏`), **Kanban Focus** (`专注看板`), and **Reading Focus** (`专注阅读`, centered editorial column for deep technical debates) + Light/Dark theme toggle.
-- **Noise-Free Timeline Filters**: Toggle between **Full Timeline**, **Discussion Prose Only** (hides `[JIRA ...]` state events), and **Ticket Milestones Only**.
+- **3 Layout Modes & Bilingual Toggle**: Switch between **Split View**, **Kanban**, and **Reading** (centered editorial column for deep technical debates), plus one-click **Light / Dark theme** and **`EN / 中文`** locale toggle.
+- **Noise-Free Timeline Filters**: Toggle between **Full Timeline**, **Discussion Only** (hides `[JIRA ...]` state events), and **Ticket Events**.
 - **Non-Destructive Streaming Updates**: Keyed DOM updates by message `seq` preserve text selection, open code blocks, source-file previews, and reading scroll position while live agent tool steps stream at `250ms` intervals.
 - **Slide-Over Issue & Source Inspector**: Click any Kanban card or inline `🎫 ISS-001` badge to inspect rendered Markdown descriptions, test evidence, 4-eyes review notes, **line-numbered workspace source files**, and one-click human overrides (`Approve Close` / `Reopen` / `Won't Fix`).
 

@@ -37,7 +37,7 @@ from board_render import compute_active_locks
 import roomctl
 
 REGISTRY_DIR = os.path.expanduser("~/.warroom")
-REGISTRY_FILE = os.path.join(REGISTRY_DIR, "registry.json")
+REGISTRY_FILE = os.environ.get("WARROOM_REGISTRY_FILE") or os.path.join(REGISTRY_DIR, "registry.json")
 
 _LOOP_GUARD = threading.Lock()
 _ACTIVE_LOOPS: Set[str] = set()
@@ -349,7 +349,7 @@ def make_handler(extra_dirs: List[str]):
                             "path": rel_path,
                             "binary": True,
                             "size": size,
-                            "content": f"[二进制文件 ({size} bytes)，不支持文本预览]",
+                            "content": f"[Binary file ({size} bytes) — text preview unavailable]",
                         })
                         return
                     text_content = raw_bytes.decode("utf-8", errors="replace")
@@ -467,7 +467,7 @@ def make_handler(extra_dirs: List[str]):
                         new_msgs = []
                         roomctl._append_msg_in_mem(
                             room, messages, new_msgs, "system", "system",
-                            "[HUMAN PAUSE] 用户在 Web 战情室暂停了自动接力" + (f" (终止子进程 PID: {killed_pids})" if killed_pids else ""),
+                            "[HUMAN PAUSE] Auto-relay paused from Web War Room" + (f" (terminated PIDs: {killed_pids})" if killed_pids else ""),
                             kind="system",
                         )
                         roomctl.save_state(rdir, room, issues, messages, new_msgs)
@@ -493,20 +493,20 @@ def make_handler(extra_dirs: List[str]):
                             iss = roomctl.op_issue_close(
                                 room, issues, messages, new_msgs, actor=actor,
                                 issue_id=str(body.get("id") or ""),
-                                note=str(body.get("note") or "由用户在 Web 战情室核准关闭"),
+                                note=str(body.get("note") or "Approved and closed via Web War Room"),
                                 allow_self_close=True,
                             )
                         elif action == "reopen":
                             iss = roomctl.op_issue_reopen(
                                 room, issues, messages, new_msgs, actor=actor,
                                 issue_id=str(body.get("id") or ""),
-                                reason=str(body.get("reason") or "由用户在 Web 战情室打回重修"),
+                                reason=str(body.get("reason") or "Reopened via Web War Room"),
                             )
                         elif action == "wontfix":
                             iss = roomctl.op_issue_wontfix(
                                 room, issues, messages, new_msgs, actor="human",
                                 issue_id=str(body.get("id") or ""),
-                                reason=str(body.get("reason") or "由用户在 Web 战情室裁决不予修改"),
+                                reason=str(body.get("reason") or "Marked Won't Fix via Web War Room"),
                             )
                         elif action == "comment":
                             iss = roomctl.op_issue_comment(
