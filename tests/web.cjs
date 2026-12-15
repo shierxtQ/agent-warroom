@@ -1,3 +1,6 @@
+// Copyright 2026 Xiaotian Qiu.
+// SPDX-License-Identifier: Apache-2.0
+
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -53,7 +56,7 @@ function fixture(context) {
   return {win, query, markdown, stream, snap, send};
 }
 
-test("ISS-003: live-only snapshots preserve selection, scroll, preview and other regions", async context => {
+test("sse: live-only snapshots preserve selection, scroll, preview and other regions", async context => {
   const {win, query, stream, snap, send} = fixture(context);
   send();
   query(".issue-ref-tag").click();
@@ -93,7 +96,7 @@ test("ISS-003: live-only snapshots preserve selection, scroll, preview and other
   assert.match(query(".drawer-head").textContent, /CLAIMED/);
 });
 
-test("ISS-003: append, count once, jump, follow only near bottom, respect opt-out", context => {
+test("sse: append, count once, jump, follow only near bottom, respect opt-out", context => {
   const {query, stream, snap, send} = fixture(context);
   send();
   const first = query(".chat-card");
@@ -122,7 +125,7 @@ test("ISS-003: append, count once, jump, follow only near bottom, respect opt-ou
   assert.match(query("#jump-latest").textContent, /^1 new message ↓$/);
 });
 
-test("ISS-003: filters, changed content and room switch do not reuse stale rows or drawer", context => {
+test("sse: filters, changed content and room switch do not reuse stale rows or drawer", context => {
   const {win, query, stream, snap, send} = fixture(context);
   send();
   const first = query(".chat-card");
@@ -143,7 +146,7 @@ test("ISS-003: filters, changed content and room switch do not reuse stale rows 
   assert.equal(query(".drawer-body"), null);
 });
 
-test("ISS-004: literal tokens in prose, code spans and fences", context => {
+test("markdown: literal tokens in prose, code spans and fences", context => {
   const {markdown} = fixture(context);
   const literal = "@@CODEBLOCK_999@@ @@INLINECODE_0@@ @@CODEBLOCK_0@@";
   const doc = markdown(literal + "\n`" + literal + "`\n```\n" + literal + "\n```");
@@ -152,7 +155,7 @@ test("ISS-004: literal tokens in prose, code spans and fences", context => {
   assert.equal(doc.querySelector("pre code").textContent, literal + "\n");
 });
 
-test("ISS-004: CRLF, info, unclosed fence, nested lists and start", context => {
+test("markdown: CRLF, info, unclosed fence, nested lists and start", context => {
   const {markdown} = fixture(context);
   const code = "# heading\r\n  - spaces  \r\n1. list\r\n";
   const doc = markdown("```python  title=x  \r\n" + code + "```\r\n1. first\n  - sub\n\n2. second\n\nend\n7. seventh");
@@ -165,7 +168,7 @@ test("ISS-004: CRLF, info, unclosed fence, nested lists and start", context => {
   assert.equal(markdown("_未填写详细描述_").querySelector("em").textContent, "未填写详细描述");
 });
 
-test("ISS-004: table, links and escaped untrusted content", context => {
+test("markdown: table, links and escaped untrusted content", context => {
   const {markdown} = fixture(context);
   const doc = markdown("| A | B |\n| --- | :---: |\n| 1 | 2 |\n[site](https://example.org/ISS-001)\n" +
     "<script>unsafe()</script>\n<img src=x onerror=unsafe()>\n[x](javascript:unsafe())");
@@ -176,7 +179,7 @@ test("ISS-004: table, links and escaped untrusted content", context => {
   assert.match(doc.textContent, /<script>/);
 });
 
-test("ISS-004: isolated failure and working drawer, long code controls", async context => {
+test("markdown: isolated failure and working drawer, long code controls", async context => {
   const {win, query, snap, send} = fixture(context);
   const render = win.renderMarkdown;
   win.renderMarkdown = source => {
@@ -202,7 +205,7 @@ test("ISS-004: isolated failure and working drawer, long code controls", async c
 });
 
 for (const mode of ["following", "reading", "opted out"]) {
-  test("ISS-003: hidden chat restores " + mode + " across repeated snapshots", context => {
+  test("sse: hidden chat restores " + mode + " across repeated snapshots", context => {
     const {win, query, stream, snap, send} = fixture(context);
     send();
     if (mode === "reading") stream.scrollTop = 88;
@@ -236,7 +239,7 @@ for (const mode of ["following", "reading", "opted out"]) {
   });
 }
 
-test("ISS-003: first snapshot while hidden follows on reveal; room switch drops old unread", context => {
+test("sse: first snapshot while hidden follows on reveal; room switch drops old unread", context => {
   const {win, query, stream, snap, send} = fixture(context);
   query('[data-mode="kanban"]').click();
   send();
@@ -254,7 +257,7 @@ test("ISS-003: first snapshot while hidden follows on reveal; room switch drops 
   assert.equal(stream.scrollTop, stream.scrollHeight - stream.clientHeight);
 });
 
-test("ISS-004: globs, multiplication and Unicode identifiers stay literal", context => {
+test("markdown: globs, multiplication and Unicode identifiers stay literal", context => {
   const {markdown} = fixture(context);
   const samples = ["支持 *.py 和 *.md", "2 * 3 * 4", "变量_count_未初始化",
     "2*3*4", "前*值*后", "前_count_", "_count_后", "x *a * z", "x * b* z"];
@@ -266,7 +269,7 @@ test("ISS-004: globs, multiplication and Unicode identifiers stay literal", cont
   assert.equal(markdown("(*强调*) 与 _说明_").querySelectorAll("em").length, 2);
 });
 
-test("ISS-004: formatted references, mentions and code remain interactive and isolated", context => {
+test("markdown: formatted references, mentions and code remain interactive and isolated", context => {
   const {markdown, snap, send, query} = fixture(context);
   for (const marker of ["**", "*", "_"]) {
     const doc = markdown(marker + "ISS-003 @alpha `x_y * ISS-002 @beta`" + marker);
@@ -284,7 +287,7 @@ test("ISS-004: formatted references, mentions and code remain interactive and is
   assert.match(query(".drawer-head").textContent, /ISS-001/);
 });
 
-test("English default UI and live EN / 中文 locale toggle", context => {
+test("i18n: English default UI and live EN / 中文 locale toggle", context => {
   const {win, query, send} = fixture(context);
   send();
   assert.equal(win.document.documentElement.lang, "en");

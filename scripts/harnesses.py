@@ -1,29 +1,36 @@
-#!/usr/bin/env python3
-"""CLI Harness adapters for agy, claude, codex, and mock with real-time live_status.json streaming."""
+# Copyright 2026 Xiaotian Qiu.
+# SPDX-License-Identifier: Apache-2.0
+
+"""CLI harness adapters for agy, claude, codex, and offline mock testing."""
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import fcntl
 import json
+import logging
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import IO, Any
+
+logger = logging.getLogger("warroom.harnesses")
 
 
 @dataclass
 class HarnessResult:
     ok: bool
     reply_text: str
-    session_id: Optional[str]
+    session_id: str | None
     raw_stderr: str = ""
-    error: Optional[str] = None
+    error: str | None = None
     returncode: int = 0
 
 
@@ -35,11 +42,42 @@ def _now_hms() -> str:
     return dt.datetime.now().strftime("%H:%M:%S")
 
 
+def terminate_process_tree(proc: subprocess.Popen[str], sig: int = signal.SIGKILL) -> None:
+    """Terminate `proc` and its POSIX process group when running in a dedicated session."""
+    pid = getattr(proc, "pid", None)
+    if isinstance(pid, int) and pid > 1 and os.name == "posix":
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(pid, sig)
+            return
+    with contextlib.suppress(OSError):
+        if sig == signal.SIGTERM:
+            proc.terminate()
+        else:
+            proc.kill()
+
+
+def _reap_process(proc: subprocess.Popen[str]) -> None:
+    """Close pipes and reap `proc` so timed-out or interrupted turns never leak zombies."""
+    for stream_attr in ("stdin", "stdout", "stderr"):
+        pipe = getattr(proc, stream_attr, None)
+        if pipe is not None:
+            with contextlib.suppress(OSError, ValueError):
+                pipe.close()
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        terminate_process_tree(proc, signal.SIGKILL)
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+            proc.wait(timeout=2)
+    except OSError:
+        pass
+
+
 def update_live_seat(
     room_dir: str,
-    actor: Optional[str],
-    patch: Dict[str, Any],
-    append_step: Optional[Dict[str, str]] = None,
+    actor: str | None,
+    patch: dict[str, Any],
+    append_step: dict[str, str] | None = None,
 ) -> None:
     """Atomically update `<room_dir>/live_status.json` for real-time SSE Web UI telemetry."""
     if not room_dir or not actor or not os.path.isdir(room_dir):
@@ -50,15 +88,15 @@ def update_live_seat(
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            data: Dict[str, Any] = {"seats": {}, "updated_at": _now_iso()}
+            data: dict[str, Any] = {"seats": {}, "updated_at": _now_iso()}
             if os.path.exists(live_path):
                 try:
-                    with open(live_path, "r", encoding="utf-8") as f:
+                    with open(live_path, encoding="utf-8") as f:
                         loaded = json.load(f)
                     if isinstance(loaded, dict):
                         data = loaded
-                except Exception:
-                    pass
+                except (OSError, json.JSONDecodeError) as exc:
+                    logger.debug("Resetting unreadable live_status.json in %s: %s", room_dir, exc)
             seats = data.setdefault("seats", {})
             cur = seats.get(actor, {})
             if patch.get("reset_steps"):
@@ -67,7 +105,7 @@ def update_live_seat(
                 if k != "reset_steps":
                     cur[k] = v
             if append_step:
-                steps: List[Dict[str, str]] = cur.setdefault("recent_steps", [])
+                steps: list[dict[str, str]] = cur.setdefault("recent_steps", [])
                 if not steps or steps[-1].get("summary") != append_step.get("summary"):
                     steps.append({"ts": _now_hms(), **append_step})
                     if len(steps) > 12:
@@ -84,11 +122,11 @@ def update_live_seat(
                 fcntl.flock(fd, fcntl.LOCK_UN)
             finally:
                 os.close(fd)
-    except Exception:
-        pass
+    except OSError as exc:
+        logger.debug("Skipped live_status update for %s in %s: %s", actor, room_dir, exc)
 
 
-def _find_bin(name: str, fallbacks: List[str]) -> str:
+def _find_bin(name: str, fallbacks: list[str]) -> str:
     found = shutil.which(name)
     if found:
         return found
@@ -100,12 +138,12 @@ def _find_bin(name: str, fallbacks: List[str]) -> str:
 
 
 def _detect_codex_default_model() -> str:
-    """Read configured default model from $CODEX_HOME/config.toml or ~/.codex/config.toml if present."""
+    """Read configured default model from `$CODEX_HOME/config.toml` or `~/.codex/config.toml`."""
     codex_home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
     cfg = os.path.join(codex_home, "config.toml")
     if os.path.isfile(cfg):
         try:
-            with open(cfg, "r", encoding="utf-8", errors="ignore") as f:
+            with open(cfg, encoding="utf-8", errors="ignore") as f:
                 for raw in f:
                     line = raw.strip()
                     if line.startswith("["):
@@ -121,12 +159,12 @@ def _detect_codex_default_model() -> str:
     return "codex"
 
 
-def _drain_stderr(pipe, sink: List[str]) -> None:
+def _drain_stderr(pipe: IO[str], sink: list[str]) -> None:
     try:
         for line in iter(pipe.readline, ""):
             sink.append(line)
-    except Exception:
-        pass
+    except (OSError, ValueError):
+        return
 
 
 def run_claude_turn(
@@ -134,16 +172,16 @@ def run_claude_turn(
     cwd: str,
     room_dir: str,
     role: str,
-    session_id: Optional[str] = None,
-    model: Optional[str] = None,
+    session_id: str | None = None,
+    model: str | None = None,
     timeout_sec: int = 600,
-    env_extra: Optional[Dict[str, str]] = None,
+    env_extra: dict[str, str] | None = None,
 ) -> HarnessResult:
     """Invoke `claude -p --verbose --output-format stream-json` with live telemetry."""
     bin_path = _find_bin("claude", ["/opt/homebrew/bin/claude", "~/.local/bin/claude"])
     actor = (env_extra or {}).get("WARROOM_ACTOR")
     active_sid = session_id or str(uuid.uuid4())
-    cmd: List[str] = [bin_path, "-p", "--verbose", "--output-format", "stream-json"]
+    cmd: list[str] = [bin_path, "-p", "--verbose", "--output-format", "stream-json"]
 
     if session_id:
         cmd.extend(["--resume", session_id])
@@ -155,16 +193,23 @@ def run_claude_turn(
 
     if role == "reviewer":
         cmd.extend([
-            "--permission-mode", "dontAsk",
-            "--permission-prompts", "none",
-            "--disallowedTools", "Edit,Write,NotebookEdit",
-            "--add-dir", cwd,
+            "--permission-mode",
+            "dontAsk",
+            "--permission-prompts",
+            "none",
+            "--disallowedTools",
+            "Edit,Write,NotebookEdit",
+            "--add-dir",
+            cwd,
         ])
     else:
         cmd.extend([
-            "--permission-mode", "bypassPermissions",
-            "--add-dir", cwd,
-            "--add-dir", room_dir,
+            "--permission-mode",
+            "bypassPermissions",
+            "--add-dir",
+            cwd,
+            "--add-dir",
+            room_dir,
         ])
 
     env = os.environ.copy()
@@ -181,6 +226,7 @@ def run_claude_turn(
         cwd=cwd,
         env=env,
         bufsize=1,
+        start_new_session=True,
     )
     update_live_seat(
         room_dir,
@@ -199,31 +245,31 @@ def run_claude_turn(
     )
 
     assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
-    try:
+    with contextlib.suppress(BrokenPipeError, OSError):
         proc.stdin.write(prompt)
         proc.stdin.close()
-    except BrokenPipeError:
-        pass
 
-    stderr_lines: List[str] = []
-    err_thread = threading.Thread(target=_drain_stderr, args=(proc.stderr, stderr_lines), daemon=True)
+    stderr_lines: list[str] = []
+    err_thread = threading.Thread(
+        target=_drain_stderr, args=(proc.stderr, stderr_lines), daemon=True
+    )
     err_thread.start()
 
     timed_out = False
-    timer = threading.Timer(timeout_sec, lambda: proc.kill())
+    timer = threading.Timer(timeout_sec, terminate_process_tree, args=(proc,))
     timer.start()
 
     parsed_sid = active_sid
     detected_model = model or "claude"
     reply_text = ""
-    assistant_texts: List[str] = []
+    assistant_texts: list[str] = []
     is_error = False
 
     try:
         for raw_line in iter(proc.stdout.readline, ""):
             if time.monotonic() - t0 > timeout_sec:
                 timed_out = True
-                proc.kill()
+                terminate_process_tree(proc)
                 break
             line = raw_line.strip()
             if not line.startswith("{"):
@@ -245,7 +291,10 @@ def run_claude_turn(
                 update_live_seat(
                     room_dir,
                     actor,
-                    {"model": detected_model, "activity": f"Connected ({detected_model}), analyzing context…"},
+                    {
+                        "model": detected_model,
+                        "activity": f"Connected ({detected_model}), analyzing context…",
+                    },
                 )
             elif etype == "assistant":
                 msg = evt.get("message") or {}
@@ -289,20 +338,27 @@ def run_claude_turn(
                             update_live_seat(
                                 room_dir,
                                 actor,
-                                {"activity": "Drafting response & ticket ops…", "preview": txt[:200]},
+                                {
+                                    "activity": "Drafting response & ticket ops…",
+                                    "preview": txt[:200],
+                                },
                             )
             elif etype == "result":
                 if evt.get("result") is not None:
                     reply_text = str(evt["result"])
                 if evt.get("is_error"):
                     is_error = True
-        proc.wait(timeout=10)
-    except Exception as exc:
-        proc.kill()
-        update_live_seat(room_dir, actor, {"state": "error", "pid": None, "activity": f"Interrupted: {exc}"})
-        return HarnessResult(ok=False, reply_text="", session_id=parsed_sid, error=str(exc), returncode=1)
+    except (OSError, ValueError) as exc:
+        terminate_process_tree(proc)
+        update_live_seat(
+            room_dir, actor, {"state": "error", "pid": None, "activity": f"Interrupted: {exc}"}
+        )
+        return HarnessResult(
+            ok=False, reply_text="", session_id=parsed_sid, error=str(exc), returncode=1
+        )
     finally:
         timer.cancel()
+        _reap_process(proc)
         err_thread.join(timeout=2)
 
     elapsed_ms = int((time.monotonic() - t0) * 1000)
@@ -310,11 +366,16 @@ def run_claude_turn(
     if not reply_text and assistant_texts:
         reply_text = "\n\n".join(assistant_texts)
 
-    if timed_out or (time.monotonic() - t0 >= timeout_sec and proc.returncode != 0):
+    if timed_out or (elapsed_ms >= timeout_sec * 1000 and proc.returncode != 0):
         update_live_seat(
             room_dir,
             actor,
-            {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)", "last_duration_ms": elapsed_ms},
+            {
+                "state": "error",
+                "pid": None,
+                "activity": f"Timed out ({timeout_sec}s)",
+                "last_duration_ms": elapsed_ms,
+            },
         )
         return HarnessResult(
             ok=False,
@@ -333,7 +394,9 @@ def run_claude_turn(
             "state": "idle" if ok else "error",
             "pid": None,
             "model": detected_model,
-            "activity": f"Completed ({elapsed_ms / 1000:.1f}s)" if ok else f"Failed (code {proc.returncode})",
+            "activity": f"Completed ({elapsed_ms / 1000:.1f}s)"
+            if ok
+            else f"Failed (code {proc.returncode})",
             "last_duration_ms": elapsed_ms,
         },
     )
@@ -363,12 +426,12 @@ def run_codex_turn(
     cwd: str,
     room_dir: str,
     role: str,
-    session_id: Optional[str] = None,
-    model: Optional[str] = None,
+    session_id: str | None = None,
+    model: str | None = None,
     timeout_sec: int = 600,
-    env_extra: Optional[Dict[str, str]] = None,
+    env_extra: dict[str, str] | None = None,
 ) -> HarnessResult:
-    """Invoke `codex exec` / `codex exec resume` with live NDJSON telemetry."""
+    """Invoke `codex exec` or `codex exec resume` with live NDJSON telemetry."""
     bin_path = _find_bin("codex", ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"])
     actor = (env_extra or {}).get("WARROOM_ACTOR")
 
@@ -377,12 +440,15 @@ def run_codex_turn(
 
     try:
         if session_id is None:
-            cmd: List[str] = [
-                bin_path, "exec",
+            cmd: list[str] = [
+                bin_path,
+                "exec",
                 "--skip-git-repo-check",
-                "-C", cwd,
+                "-C",
+                cwd,
                 "--json",
-                "-o", last_msg_path,
+                "-o",
+                last_msg_path,
             ]
             if model:
                 cmd.extend(["-m", model])
@@ -390,17 +456,23 @@ def run_codex_turn(
                 cmd.extend(["-s", "read-only", "-c", 'approval_policy="never"'])
             else:
                 cmd.extend([
-                    "-s", "workspace-write",
-                    "--add-dir", room_dir,
-                    "-c", 'approval_policy="never"',
+                    "-s",
+                    "workspace-write",
+                    "--add-dir",
+                    room_dir,
+                    "-c",
+                    'approval_policy="never"',
                 ])
             cmd.append("-")
         else:
             cmd = [
-                bin_path, "exec", "resume",
+                bin_path,
+                "exec",
+                "resume",
                 "--skip-git-repo-check",
                 "--json",
-                "-o", last_msg_path,
+                "-o",
+                last_msg_path,
             ]
             if model:
                 cmd.extend(["-m", model])
@@ -408,8 +480,10 @@ def run_codex_turn(
                 cmd.extend(["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"'])
             else:
                 cmd.extend([
-                    "-c", 'sandbox_mode="workspace-write"',
-                    "-c", 'approval_policy="never"',
+                    "-c",
+                    'sandbox_mode="workspace-write"',
+                    "-c",
+                    'approval_policy="never"',
                 ])
             cmd.extend([session_id, "-"])
 
@@ -427,6 +501,7 @@ def run_codex_turn(
             cwd=cwd,
             env=env,
             bufsize=1,
+            start_new_session=True,
         )
         disp_model = model or _detect_codex_default_model()
         update_live_seat(
@@ -446,28 +521,28 @@ def run_codex_turn(
         )
 
         assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
-        try:
+        with contextlib.suppress(BrokenPipeError, OSError):
             proc.stdin.write(prompt)
             proc.stdin.close()
-        except BrokenPipeError:
-            pass
 
-        stderr_lines: List[str] = []
-        err_thread = threading.Thread(target=_drain_stderr, args=(proc.stderr, stderr_lines), daemon=True)
+        stderr_lines: list[str] = []
+        err_thread = threading.Thread(
+            target=_drain_stderr, args=(proc.stderr, stderr_lines), daemon=True
+        )
         err_thread.start()
 
         timed_out = False
-        timer = threading.Timer(timeout_sec, lambda: proc.kill())
+        timer = threading.Timer(timeout_sec, terminate_process_tree, args=(proc,))
         timer.start()
 
         parsed_sid = session_id
-        fallback_agent_msgs: List[str] = []
+        fallback_agent_msgs: list[str] = []
 
         try:
             for raw_line in iter(proc.stdout.readline, ""):
                 if time.monotonic() - t0 > timeout_sec:
                     timed_out = True
-                    proc.kill()
+                    terminate_process_tree(proc)
                     break
                 line = raw_line.strip()
                 if not line.startswith("{"):
@@ -486,7 +561,9 @@ def run_codex_turn(
                 etype = evt.get("type", "")
                 item = evt.get("item")
                 if etype == "turn.started":
-                    update_live_seat(room_dir, actor, {"activity": "Reasoning & inspecting workspace…"})
+                    update_live_seat(
+                        room_dir, actor, {"activity": "Reasoning & inspecting workspace…"}
+                    )
                 elif isinstance(item, dict):
                     itype = item.get("type", "")
                     if itype == "reasoning":
@@ -524,21 +601,29 @@ def run_codex_turn(
                             update_live_seat(
                                 room_dir,
                                 actor,
-                                {"activity": "Finalizing response & ticket ops…", "preview": txt.strip()[:200]},
+                                {
+                                    "activity": "Finalizing response & ticket ops…",
+                                    "preview": txt.strip()[:200],
+                                },
                             )
-            proc.wait(timeout=10)
         finally:
             timer.cancel()
+            _reap_process(proc)
             err_thread.join(timeout=2)
 
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         stderr = "".join(stderr_lines).strip()
 
-        if timed_out or (time.monotonic() - t0 >= timeout_sec and proc.returncode != 0):
+        if timed_out or (elapsed_ms >= timeout_sec * 1000 and proc.returncode != 0):
             update_live_seat(
                 room_dir,
                 actor,
-                {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)", "last_duration_ms": elapsed_ms},
+                {
+                    "state": "error",
+                    "pid": None,
+                    "activity": f"Timed out ({timeout_sec}s)",
+                    "last_duration_ms": elapsed_ms,
+                },
             )
             return HarnessResult(
                 ok=False,
@@ -551,7 +636,7 @@ def run_codex_turn(
 
         reply_text = ""
         if os.path.exists(last_msg_path):
-            with open(last_msg_path, "r", encoding="utf-8", errors="replace") as f:
+            with open(last_msg_path, encoding="utf-8", errors="replace") as f:
                 reply_text = f.read().strip()
         if not reply_text and fallback_agent_msgs:
             reply_text = fallback_agent_msgs[-1]
@@ -563,7 +648,9 @@ def run_codex_turn(
             {
                 "state": "idle" if ok else "error",
                 "pid": None,
-                "activity": f"Completed ({elapsed_ms / 1000:.1f}s)" if ok else f"Failed (code {proc.returncode})",
+                "activity": f"Completed ({elapsed_ms / 1000:.1f}s)"
+                if ok
+                else f"Failed (code {proc.returncode})",
                 "last_duration_ms": elapsed_ms,
             },
         )
@@ -587,11 +674,8 @@ def run_codex_turn(
             returncode=proc.returncode or 0,
         )
     finally:
-        if os.path.exists(last_msg_path):
-            try:
-                os.remove(last_msg_path)
-            except OSError:
-                pass
+        with contextlib.suppress(OSError):
+            os.remove(last_msg_path)
 
 
 def run_agy_turn(
@@ -599,15 +683,15 @@ def run_agy_turn(
     cwd: str,
     room_dir: str,
     role: str,
-    session_id: Optional[str] = None,
-    model: Optional[str] = None,
+    session_id: str | None = None,
+    model: str | None = None,
     timeout_sec: int = 600,
-    env_extra: Optional[Dict[str, str]] = None,
+    env_extra: dict[str, str] | None = None,
 ) -> HarnessResult:
     """Invoke `agy -p` with conversation continuity and live status tracking."""
     bin_path = _find_bin("agy", ["~/.local/bin/agy", "/opt/homebrew/bin/agy"])
     actor = (env_extra or {}).get("WARROOM_ACTOR")
-    cmd: List[str] = [bin_path, "-p", "--output-format", "json", "--add-dir", cwd]
+    cmd: list[str] = [bin_path, "-p", "--output-format", "json", "--add-dir", cwd]
 
     if session_id:
         cmd.extend(["--conversation", session_id])
@@ -618,9 +702,11 @@ def run_agy_turn(
         cmd.extend(["--mode", "plan"])
     else:
         cmd.extend([
-            "--mode", "auto",
+            "--mode",
+            "auto",
             "--dangerously-skip-permissions",
-            "--add-dir", room_dir,
+            "--add-dir",
+            room_dir,
         ])
 
     env = os.environ.copy()
@@ -651,9 +737,14 @@ def run_agy_turn(
             env=env,
             capture_output=True,
             timeout=timeout_sec,
+            check=False,
         )
     except subprocess.TimeoutExpired:
-        update_live_seat(room_dir, actor, {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)"})
+        update_live_seat(
+            room_dir,
+            actor,
+            {"state": "error", "pid": None, "activity": f"Timed out ({timeout_sec}s)"},
+        )
         return HarnessResult(
             ok=False,
             reply_text="",
@@ -694,7 +785,9 @@ def run_agy_turn(
         {
             "state": "idle" if ok else "error",
             "pid": None,
-            "activity": f"Completed ({elapsed_ms / 1000:.1f}s)" if ok else f"Failed (code {proc.returncode})",
+            "activity": f"Completed ({elapsed_ms / 1000:.1f}s)"
+            if ok
+            else f"Failed (code {proc.returncode})",
             "last_duration_ms": elapsed_ms,
         },
     )
@@ -724,17 +817,20 @@ def run_mock_turn(
     cwd: str,
     room_dir: str,
     role: str,
-    session_id: Optional[str] = None,
-    env_extra: Optional[Dict[str, str]] = None,
+    session_id: str | None = None,
+    env_extra: dict[str, str] | None = None,
 ) -> HarnessResult:
-    """Deterministic mock harness driven by `<room_dir>/mock_scripts.json` for automated tests."""
+    """Deterministic offline test harness driven by `<room_dir>/mock_scripts.json`."""
+    del prompt, role
     sid = session_id or f"mock-{uuid.uuid4().hex[:8]}"
     actor = (env_extra or {}).get("WARROOM_ACTOR", "mock")
-    update_live_seat(room_dir, actor, {"state": "running", "harness": "mock", "activity": "Running mock turn…"})
+    update_live_seat(
+        room_dir, actor, {"state": "running", "harness": "mock", "activity": "Running mock turn…"}
+    )
     script_file = os.path.join(room_dir, "mock_scripts.json")
     reply = "[[NO_REPLY]]"
     if os.path.exists(script_file):
-        with open(script_file, "r", encoding="utf-8") as f:
+        with open(script_file, encoding="utf-8") as f:
             scripts = json.load(f)
         queue = scripts.get(actor, [])
         if queue:
@@ -742,11 +838,20 @@ def run_mock_turn(
             with open(script_file, "w", encoding="utf-8") as f:
                 json.dump(scripts, f, ensure_ascii=False, indent=2)
             if isinstance(step, dict) and step.get("cmd"):
-                subprocess.run(step["cmd"], shell=True, cwd=cwd, env={**os.environ, **(env_extra or {})}, check=True)
+                cmd_arg = step["cmd"]
+                cmd_list = cmd_arg if isinstance(cmd_arg, list) else ["/bin/sh", "-c", str(cmd_arg)]
+                subprocess.run(
+                    cmd_list,
+                    cwd=cwd,
+                    env={**os.environ, **(env_extra or {})},
+                    check=True,
+                )
                 reply = step.get("reply", "[[NO_REPLY]]")
             else:
                 reply = str(step)
-    update_live_seat(room_dir, actor, {"state": "idle", "pid": None, "activity": "Mock turn completed"})
+    update_live_seat(
+        room_dir, actor, {"state": "idle", "pid": None, "activity": "Mock turn completed"}
+    )
     return HarnessResult(ok=True, reply_text=reply, session_id=sid)
 
 
@@ -756,15 +861,19 @@ def invoke_seat_harness(
     cwd: str,
     room_dir: str,
     role: str,
-    session_id: Optional[str] = None,
-    model: Optional[str] = None,
+    session_id: str | None = None,
+    model: str | None = None,
     timeout_sec: int = 600,
-    env_extra: Optional[Dict[str, str]] = None,
+    env_extra: dict[str, str] | None = None,
 ) -> HarnessResult:
     if harness == "claude":
-        return run_claude_turn(prompt, cwd, room_dir, role, session_id, model, timeout_sec, env_extra)
+        return run_claude_turn(
+            prompt, cwd, room_dir, role, session_id, model, timeout_sec, env_extra
+        )
     if harness == "codex":
-        return run_codex_turn(prompt, cwd, room_dir, role, session_id, model, timeout_sec, env_extra)
+        return run_codex_turn(
+            prompt, cwd, room_dir, role, session_id, model, timeout_sec, env_extra
+        )
     if harness == "agy":
         return run_agy_turn(prompt, cwd, room_dir, role, session_id, model, timeout_sec, env_extra)
     if harness == "mock":

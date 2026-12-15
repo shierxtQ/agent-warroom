@@ -137,9 +137,10 @@ warroom --room /path/to/project/.warroom/<room-id> report
 
 ---
 
-## 运行回归测试
+## 运行代码规范检查与回归测试
 
 ```bash
+ruff check --preview . && ruff format --check .
 python3 -B tests/test_backend.py -v
 python3 -B tests/test_e2e_workflow.py -v
 node --test tests/web.cjs

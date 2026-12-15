@@ -1,0 +1,56 @@
+[project]
+name = "agent-warroom"
+version = "0.2.0"
+description = "Persistent multi-agent group chat and atomic 4-eyes JIRA War Room across Claude Code, OpenAI Codex, and Antigravity."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+indent-width = 4
+preview = true
+
+[tool.ruff.lint]
+isort = { known-first-party = ["board_render", "harnesses", "roomctl", "warroom_server"] }
+select = [
+  "B",       # flake8-bugbear
+  "BLE",     # flake8-blind-except
+  "C4",      # flake8-comprehensions
+  "missing-copyright-notice",  # missing-copyright-notice
+  "docstring-extraneous-parameter",  # docstring-extraneous-parameter
+  "docstring-extraneous-returns",  # docstring-extraneous-returns
+  "docstring-extraneous-yields",  # docstring-extraneous-yields
+  "docstring-extraneous-exception",  # docstring-extraneous-exception
+  "E",       # pycodestyle errors
+  "EXE",     # flake8-executable
+  "F",       # pyflakes
+  "FA",      # flake8-future-annotations
+  "I",       # isort
+  "incorrect-dict-iterator", # incorrect-dict-iterator
+  "PIE",     # flake8-pie
+  "iteration-over-set", # iteration-over-set
+  "len-test", # len-test
+  "RET",     # flake8-return
+  "RUF",     # Ruff-specific rules (includes RUF013 implicit Optional)
+  "SIM",     # flake8-simplify
+  "UP",      # pyupgrade (PEP 585 / PEP 604)
+  "W",       # pycodestyle warnings
+]
+ignore = [
+  "line-too-long",    # long prompt/HTML template lines handled by formatter where breakable
+  "ambiguous-unicode-character-string",  # intentional Unicode symbols in UI badges and bilingual copy
+  "ambiguous-unicode-character-docstring",
+  "ambiguous-unicode-character-comment",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/roomctl.py" = ["module-import-not-at-top-of-file"]
+"scripts/warroom_server.py" = ["module-import-not-at-top-of-file"]
+"tests/test_backend.py" = ["module-import-not-at-top-of-file"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

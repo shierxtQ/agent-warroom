@@ -7,3 +7,4 @@ node_modules/
 *.lock
 *.tmp.*
 .env
+.ruff_cache/

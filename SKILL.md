@@ -99,6 +99,14 @@ python3 "$ROOMCTL" serve --port 8765
 - Auto-discovers all rooms registered in `~/.warroom/registry.json` (plus an optional `--room "$ROOM_DIR"`).
 - Opens on `http://127.0.0.1:8765/` (pass `--open` to launch the system browser automatically).
 
+## Code Quality & Anti-AI-Smell Gate
+
+Every War Room `worker` and `reviewer` seat enforces maintainer-grade code hygiene (embedded automatically in `<protocol>` and expected during 4-eyes `issue_close`):
+
+- **Zero session diary artifacts**: Never leave War Room ticket IDs (`ISS-001`), review-round chatter, conversational comments, or hardcoded source-file hashes in code comments, docstrings, or test names. Comments document timeless invariants and *why*, never patch history.
+- **Lifecycle & error discipline**: Ensure subprocesses, locks, sockets, and file descriptors are deterministically cleaned up on timeout and error paths; avoid blind `except Exception: pass` in favor of narrow exception types and structured logging; preserve existing public contracts unless an issue explicitly scopes a breaking change.
+- **Evidence-backed `resolve` & `close`**: Workers must run the target repository's linters, formatters, and tests before `issue_resolve` and include concrete verification output in `evidence`. Reviewers must `issue_reopen` patches that introduce AI-smell leftovers, dead shims, or unverified edge cases.
+
 ## Detailed Reference
 
 Read [`references/protocol.md`](references/protocol.md) when you need:

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 Xiaotian Qiu.
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 SKILL_NAME="agent-warroom"
@@ -32,7 +35,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   exit 0
 fi
 
-chmod +x "${REPO_DIR}/scripts/roomctl.py"
+chmod +x "${REPO_DIR}/scripts/roomctl.py" "${REPO_DIR}/scripts/warroom_server.py"
 
 mkdir -p "$(dirname "${CANONICAL_DIR}")"
 if [[ "${REPO_DIR}" != "${CANONICAL_DIR}" ]]; then

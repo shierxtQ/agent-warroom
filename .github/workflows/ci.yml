@@ -1,3 +1,6 @@
+# Copyright 2026 Xiaotian Qiu.
+# SPDX-License-Identifier: Apache-2.0
+
 name: CI
 
 on:
@@ -20,6 +23,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Lint & format check (Ruff + shell syntax)
+        run: |
+          python3 -m pip install --quiet ruff==0.15.22
+          ruff check --preview .
+          ruff format --check .
+          bash -n install.sh
 
       - name: Run Python backend & E2E JIRA/Worktree tests
         run: |

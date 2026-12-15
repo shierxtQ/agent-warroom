@@ -1,19 +1,20 @@
-#!/usr/bin/env python3
-"""Markdown and standalone HTML Kanban + Group Chat renderer for agent-warroom."""
+# Copyright 2026 Xiaotian Qiu.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Markdown and standalone HTML Kanban + Group Chat snapshot renderer."""
 
 from __future__ import annotations
 
 import html
 import json
-from typing import Any, Dict, List
-
+from typing import Any
 
 SEVERITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
-def compute_active_locks(issues: List[Dict[str, Any]]) -> Dict[str, Dict[str, str]]:
-    """Return {rel_file_path: {'issue_id': ..., 'assignee': ...}} for CLAIMED issues."""
-    locks: Dict[str, Dict[str, str]] = {}
+def compute_active_locks(issues: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """Return `{rel_file_path: {'issue_id': ..., 'assignee': ...}}` for `CLAIMED` issues."""
+    locks: dict[str, dict[str, str]] = {}
     for iss in issues:
         if iss.get("status") == "CLAIMED" and iss.get("assignee"):
             for fpath in iss.get("files", []):
@@ -25,12 +26,12 @@ def compute_active_locks(issues: List[Dict[str, Any]]) -> Dict[str, Dict[str, st
 
 
 def render_board_markdown(
-    room: Dict[str, Any],
-    issues: List[Dict[str, Any]],
-    messages: List[Dict[str, Any]],
+    room: dict[str, Any],
+    issues: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
 ) -> str:
-    """Render GitHub-Flavored Markdown Kanban board + lock table + recent chat log."""
-    lines: List[str] = []
+    """Render a GitHub-Flavored Markdown Kanban board, lock table, and recent chat log."""
+    lines: list[str] = []
     title = room.get("title") or room.get("room_id", "War Room")
     lines.append(f"# {title} — Multi-Agent War Room Board")
     lines.append("")
@@ -45,12 +46,11 @@ def render_board_markdown(
         lines.append(f"- **Goal**: {room['goal']}")
     lines.append("")
 
-    # Roster table
     lines.append("## Roster")
     lines.append("")
     lines.append("| Seat | Harness | Role | Cursor (`seq`) | Session | Isolation CWD | Specialty |")
     lines.append("| :--- | :--- | :--- | :---: | :--- | :--- | :--- |")
-    seats: Dict[str, Dict[str, Any]] = room.get("seats", {})
+    seats: dict[str, dict[str, Any]] = room.get("seats", {})
     leader_handle = room.get("leader")
     for handle, seat in seats.items():
         badge = " **(Leader)**" if handle == leader_handle else ""
@@ -58,10 +58,7 @@ def render_board_markdown(
         if len(sid) > 12:
             sid = sid[:12] + "…"
         cwd = seat.get("cwd") or room.get("workspace", "-")
-        if cwd == room.get("workspace"):
-            cwd_disp = "`<workspace>`"
-        else:
-            cwd_disp = f"`{cwd}`"
+        cwd_disp = "`<workspace>`" if cwd == room.get("workspace") else f"`{cwd}`"
         persona = (seat.get("persona") or "-").replace("|", "\\|")
         lines.append(
             f"| `@{handle}`{badge} | `{seat.get('harness')}` | `{seat.get('role')}` | "
@@ -69,8 +66,7 @@ def render_board_markdown(
         )
     lines.append("")
 
-    # Issue summary metrics
-    by_status: Dict[str, List[Dict[str, Any]]] = {
+    by_status: dict[str, list[dict[str, Any]]] = {
         "OPEN": [],
         "REOPENED": [],
         "CLAIMED": [],
@@ -115,14 +111,16 @@ def render_board_markdown(
             )
         lines.append("")
 
-        # Detailed cards for non-closed or recently verified issues
         lines.append("### Issue Details & Verification Evidence")
         lines.append("")
         for iss in sorted_issues:
             lines.append(
                 f"#### `{iss['id']}` [{iss.get('severity', 'P2')}] [{iss.get('status')}] {iss.get('title')}"
             )
-            meta_parts = [f"Kind: `{iss.get('kind', 'bug')}`", f"Reporter: `@{iss.get('reporter')}`"]
+            meta_parts = [
+                f"Kind: `{iss.get('kind', 'bug')}`",
+                f"Reporter: `@{iss.get('reporter')}`",
+            ]
             if iss.get("assignee"):
                 meta_parts.append(f"Assignee: `@{iss['assignee']}`")
             if iss.get("verifier"):
@@ -140,7 +138,6 @@ def render_board_markdown(
                 lines.append(f"- **Reopen Reason**: {iss['reopen_reason']}")
             lines.append("")
 
-    # Active file locks
     locks = compute_active_locks(issues)
     if room.get("isolation_mode", "file-lock") == "file-lock":
         lines.append("## Active File Mutex Locks")
@@ -154,7 +151,6 @@ def render_board_markdown(
                 lines.append(f"| `{fpath}` | `@{info['assignee']}` | `{info['issue_id']}` |")
         lines.append("")
 
-    # Recent group chat messages
     lines.append("## Internal Group Chat Timeline (Latest 25)")
     lines.append("")
     tail = messages[-25:]
@@ -174,11 +170,11 @@ def render_board_markdown(
 
 
 def render_board_html(
-    room: Dict[str, Any],
-    issues: List[Dict[str, Any]],
-    messages: List[Dict[str, Any]],
+    room: dict[str, Any],
+    issues: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
 ) -> str:
-    """Render a standalone interactive dark/light HTML Kanban + Group Chat view."""
+    """Render a standalone dark/light HTML Kanban and Group Chat snapshot."""
     payload = {
         "room": room,
         "issues": issues,
@@ -188,7 +184,7 @@ def render_board_html(
     json_str = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     title = html.escape(room.get("title") or room.get("room_id", "War Room"))
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -206,8 +202,6 @@ def render_board_html(
     --p1: #f59f00;
     --p2: #4dabf7;
     --p3: #69db7c;
-    --ok: #2ea043;
-    --warn: #d29922;
   }}
   @media (prefers-color-scheme: light) {{
     :root {{

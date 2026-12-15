@@ -162,6 +162,7 @@ warroom --room /path/to/project/.warroom/<room-id> report
 agent-warroom/
 ├── SKILL.md                  # Cross-agent Skill runbook (Antigravity / Claude Code / Codex)
 ├── install.sh                # Tri-agent skill symlink & ~/.local/bin/warroom installer
+├── pyproject.toml            # Python metadata & strict Ruff lint/format configuration
 ├── references/
 │   └── protocol.md           # Full JIRA state machine, RBAC matrix, <room_op> schemas & worktree guide
 ├── scripts/
@@ -178,9 +179,10 @@ agent-warroom/
 
 ---
 
-## Running Tests
+## Running Lint & Tests
 
 ```bash
+ruff check --preview . && ruff format --check .
 python3 -B tests/test_backend.py -v
 python3 -B tests/test_e2e_workflow.py -v
 node --test tests/web.cjs

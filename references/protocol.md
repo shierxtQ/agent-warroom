@@ -118,3 +118,15 @@ When multiple `worker` seats need to edit overlapping files concurrently inside 
   - `claude:claude:reviewer`
   - `agy:agy:worker`
   - Kick off with `roomctl post --as human -m "@codex 请统筹本轮重构..."`, run `roomctl loop --max-hops 10`, then present `roomctl report` to the user.
+
+---
+
+## 6. Maintainer-Grade Review & Anti-AI-Smell Checklist
+
+Before emitting `issue_resolve` (as `worker`) or `issue_close` (as `reviewer` / `leader`), verify all five gates:
+
+1. **Timeless Code & Tests**: No `ISS-xxx` prefixes, prompt/review-turn narration, or conversational `# ...!` notes in source files, docstrings, or test titles.
+2. **Deterministic Resource Cleanup**: Child processes, file locks, temporary files, and pipes/sockets are reaped across normal, timeout, and exception paths.
+3. **Narrow Exception Handling**: Catch specific expected exception types and log unexpected failures via structured `logging` rather than silent `except Exception: pass`.
+4. **Minimal Scope & Contract Stability**: No speculative abstractions, dead shims, or silent schema/CLI changes outside the claimed issue's declared `files` and scope.
+5. **Linter & Test Evidence**: Project linters, formatters, and regression tests pass, with exact commands recorded in `evidence`.
